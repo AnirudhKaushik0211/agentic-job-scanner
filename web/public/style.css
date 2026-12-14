@@ -1,0 +1,10 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #fafafa; color: #1b1b1b; }
+main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+label { display: block; margin: 0.5rem 0; }
+input[type="text"], input[type="number"], input[type="password"], select, textarea { display: block; width: 100%; box-sizing: border-box; padding: 0.3rem; font: inherit; }
+input[type="checkbox"], input[type="radio"] { margin-right: 0.4rem; }
+section { margin: 1.25rem 0; padding: 0.75rem 1rem; background: #fff; border: 1px solid #d5d5d5; border-radius: 4px; }
+#banner { padding: 0.6rem 1rem; background: #fff3cd; border: 1px solid #e0c36a; border-radius: 4px; }
+[hidden] { display: none !important; }
+button { font: inherit; padding: 0.5rem 1rem; }
+#verdict { font-size: 1.4rem; font-weight: 600; }

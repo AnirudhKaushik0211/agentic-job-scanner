@@ -1,0 +1,30 @@
+{
+  "experienceYears": 3,
+  "hasPmTitle": false,
+  "pmYears": 0,
+  "skipAtYears": 6,
+  "stretchAtYears": 5,
+  "skipOverBy": 1,
+  "minFundingStage": "c",
+  "payFloorAnnualInr": 1200000,
+  "payUnstated": "stretch",
+  "preferredRoleFamilies": [
+    "product"
+  ],
+  "stretchRoleFamilies": [
+    "category",
+    "ops",
+    "enablement"
+  ],
+  "applyMinFit": 55,
+  "stretchMinFit": 30,
+  "conflict": {
+    "entities": [],
+    "phrases": []
+  },
+  "education": [],
+  "certifications": [],
+  "languages": [],
+  "locationAliases": [],
+  "locationLabel": ""
+}

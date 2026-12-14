@@ -1,3 +1,6 @@
 src/vendor/fitchecker/** -text
 src/vendor/fitchecker.bundle.mjs -text
 *.docx binary
+web/public/core/** -text
+web/public/vendor/** -text
+web/public/*.json -text

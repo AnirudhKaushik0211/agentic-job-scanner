@@ -1,0 +1,182 @@
+// Browser entry. Modes: (a) own Gemini key in the browser, (b) owner key via /api/screen, (c) mock in the browser.
+// All output is written with textContent; no markup is ever built from user or model text.
+// The logic below the DOM section is exported so tests can run it under Node with fetch and the DOM stubbed.
+import { validateScreenInput, screenPosting } from './core/screen.mjs';
+import { makeScoreFit } from './core/fit.mjs';
+import { createMockProvider } from './core/llm/mock.mjs';
+import { createGeminiProvider } from './core/llm/gemini.mjs';
+import { LlmError } from './core/llm/provider.mjs';
+import * as lib from './vendor/fitchecker.bundle.mjs';
+const scoreFit = makeScoreFit(lib);
+const mock = createMockProvider({ lib });
+// Mode (b) request. It is built only from the allow-listed fields below, so a key held in `form` can never reach it.
+export function buildApiRequest(form) {
+  const payload = { posting: form.posting, resume: form.resume, criteria: form.criteria };
+  if (Array.isArray(form.seen) && form.seen.length) payload.seen = form.seen;
+  return { url: '/api/screen', init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) } };
+}
+// Modes (a) and (c): run the shared core in this page. form: {posting, resume, criteria, seen}.
+// Returns {ok:true, result, trail, meta} | {ok:false, fields} | {ok:false, code}.
+export async function screenInBrowser(form, { mode = 'mock', apiKey = '', fetchImpl = globalThis.fetch, clock = { now: () => Date.now() }, rand } = {}) {
+  const v = validateScreenInput({ posting: form.posting, resume: form.resume, criteria: form.criteria, seen: form.seen });
+  if (!v.ok) return { ok: false, fields: v.fields };
+  const base = { scoreFit, lib, mock, clock, rand };
+  const input = { posting: v.value.posting, resume: v.value.resume, criteria: v.value.criteria, seen: v.value.seen };
+  if (mode === 'byok') {
+    if (!apiKey) return { ok: false, code: 'KEY_MISSING' };
+    try {
+      const llm = createGeminiProvider({ apiKey, fetchImpl, timeoutMs: 12000, maxOutputTokens: 1024 });
+      const out = await screenPosting({ ...input, ports: { ...base, llm }, mode: 'live', model: llm.model, deadlineMs: clock.now() + 40000 });
+      return { ok: true, result: out.result, trail: out.trail, meta: { mode: out.llmDisabled ? 'mock-fallback' : 'live', degraded: Boolean(out.result.degraded), remainingToday: null } };
+    } catch (e) {
+      if (e instanceof LlmError && e.fatal) return { ok: false, code: e.code === 'AUTH' ? 'KEY_REJECTED' : e.code };
+      return { ok: false, code: 'PROVIDER_ERROR' };
+    }
+  }
+  const out = await screenPosting({ ...input, ports: { ...base, llm: mock }, mode: 'mock', model: 'mock' });
+  return { ok: true, result: out.result, trail: out.trail, meta: { mode: 'mock', degraded: Boolean(out.result.degraded), remainingToday: null } };
+}
+// Mode (b): POST to the same-origin function.
+export async function screenOnServer(form, { fetchImpl = globalThis.fetch } = {}) {
+  const req = buildApiRequest(form);
+  let res;
+  try {
+    res = await fetchImpl(req.url, req.init);
+  } catch {
+    return { ok: false, code: 'NETWORK' };
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (res.status === 200 && data && data.result) return { ok: true, result: data.result, trail: data.trail, meta: data.meta };
+  return { ok: false, status: res.status, code: (data && data.error) || 'ERROR', fields: (data && data.fields) || [] };
+}
+const lines = (s) => String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+// get(id) returns the field's string value (or boolean for checkboxes).
+export function readCriteria(get) {
+  const n = (id) => Number(get(id));
+  return {
+    minFundingStage: get('c-minFundingStage'),
+    experienceYears: n('c-experienceYears'),
+    hasPmTitle: Boolean(get('c-hasPmTitle')),
+    pmYears: n('c-pmYears'),
+    stretchAtYears: n('c-stretchAtYears'),
+    skipAtYears: n('c-skipAtYears'),
+    payFloorAnnualInr: n('c-payFloorAnnualInr'),
+    payUnstated: get('c-payUnstated'),
+    preferredRoleFamilies: list(get('c-preferredRoleFamilies')),
+    stretchRoleFamilies: list(get('c-stretchRoleFamilies')),
+    applyMinFit: n('c-applyMinFit'),
+    stretchMinFit: n('c-stretchMinFit'),
+    conflict: { entities: lines(get('c-conflictEntities')), phrases: lines(get('c-conflictPhrases')) },
+  };
+}
+export function fillCriteria(set, c) {
+  for (const k of ['minFundingStage', 'experienceYears', 'hasPmTitle', 'pmYears', 'stretchAtYears', 'skipAtYears', 'payFloorAnnualInr', 'payUnstated', 'applyMinFit', 'stretchMinFit']) set(`c-${k}`, c[k]);
+  set('c-preferredRoleFamilies', c.preferredRoleFamilies.join(', '));
+  set('c-stretchRoleFamilies', c.stretchRoleFamilies.join(', '));
+  set('c-conflictEntities', c.conflict.entities.join('\n'));
+  set('c-conflictPhrases', c.conflict.phrases.join('\n'));
+}
+const MESSAGES = {
+  KEY_MISSING: 'Enter your Gemini API key for mode (a), or choose mode (c).',
+  KEY_REJECTED: 'The provider rejected the key. Check it and try again.',
+  MODEL_NOT_FOUND: 'The configured model was not found.',
+  PROVIDER_ERROR: 'The model provider could not be reached. Try mode (c).',
+  NETWORK: 'The server could not be reached.',
+  RATE_LIMIT: 'The daily limit for this address is used up. Use mode (a) with your own key, or mode (c).',
+  ORIGIN: 'The server rejected this page origin.',
+  TOO_LARGE: 'The request is too large.',
+  INPUT_INVALID: 'Some inputs are out of range.',
+};
+export const messageFor = (r) => (r.fields && r.fields.length ? `${MESSAGES.INPUT_INVALID} Check: ${r.fields.join(', ')}` : MESSAGES[r.code] || 'The request failed.');
+// ---- DOM (textContent only) ----
+function fill(doc, id, items) {
+  const ul = doc.getElementById(id);
+  ul.textContent = '';
+  for (const t of items) {
+    const li = doc.createElement('li');
+    li.textContent = String(t);
+    ul.appendChild(li);
+  }
+}
+export function renderResult(doc, data) {
+  const { result, trail, meta } = data;
+  doc.getElementById('verdict').textContent = `${result.verdict}${result.fitPct === null || result.fitPct === undefined ? '' : ` (fit ${result.fitPct}%)`}`;
+  doc.getElementById('meta').textContent = `Mode: ${meta.mode}${meta.degraded ? ', degraded run' : ''}${typeof meta.remainingToday === 'number' ? `, ${meta.remainingToday} screenings left today for this address` : ''}`;
+  fill(doc, 'reasons', result.reasons);
+  fill(doc, 'evidence', (result.evidence || []).map((e) => `${e.claim}: "${e.resume_quote}"`));
+  fill(doc, 'gaps', result.gaps);
+  doc.getElementById('rationale').textContent = result.rationale || '';
+  fill(doc, 'trail', trail.steps.map((s) => `${s.tool} (${s.ok ? 'ok' : 'failed'}, ${s.ms} ms): ${s.why}`));
+  doc.getElementById('out').hidden = false;
+}
+export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samples = null, defaults = null } = {}) {
+  const $ = (id) => doc.getElementById(id);
+  const get = (id) => (id === 'c-hasPmTitle' ? $(id).checked : $(id).value);
+  const set = (id, v) => { if (id === 'c-hasPmTitle') $(id).checked = Boolean(v); else $(id).value = String(v); };
+  let apiKey = '';
+  let lastJd = '';
+  const mode = () => (doc.querySelector ? (doc.querySelector('input[name="mode"]:checked') || { value: 'mock' }).value : 'mock');
+  const banner = (text) => { $('banner').textContent = text; $('banner').hidden = !text; };
+  const form = () => {
+    const posting = { company: $('company').value, title: $('title').value, text: $('jd').value };
+    for (const [key, id] of [['url', 'url'], ['location', 'location'], ['payText', 'payText'], ['fundingStage', 'fundingStage']]) if ($(id).value.trim()) posting[key] = $(id).value;
+    return { posting, resume: $('resume').value, criteria: readCriteria(get), seen: lines($('seen').value) };
+  };
+  if (defaults) fillCriteria(set, defaults);
+  if (samples) {
+    samples.postings.forEach((p, i) => {
+      const o = doc.createElement('option');
+      o.value = String(i);
+      o.textContent = `${p.company}: ${p.title}`;
+      $('sample').appendChild(o);
+    });
+    $('sample').addEventListener('change', () => {
+      const p = samples.postings[Number($('sample').value)];
+      if (!p) return;
+      $('company').value = p.company; $('title').value = p.title; $('jd').value = p.text;
+      $('url').value = p.url || ''; $('location').value = p.location || ''; $('payText').value = p.payText || ''; $('fundingStage').value = p.fundingStage || '';
+      $('resume').value = samples.resume;
+    });
+  }
+  $('api-key').addEventListener('input', () => { apiKey = $('api-key').value; });
+  for (const r of doc.querySelectorAll('input[name="mode"]')) {
+    r.addEventListener('change', () => {
+      apiKey = '';
+      $('api-key').value = '';
+      $('key-row').hidden = mode() !== 'byok';
+      banner('');
+    });
+  }
+  $('run').addEventListener('click', async () => {
+    const m = mode();
+    if ((m === 'byok' || m === 'server') && !$('ack').checked) { banner('Read the privacy notice and tick the box to use modes (a) and (b).'); return; }
+    banner('Working...');
+    const f = form();
+    const r = m === 'server' ? await screenOnServer(f, { fetchImpl }) : await screenInBrowser(f, { mode: m, apiKey, fetchImpl });
+    if (!r.ok) { banner(messageFor(r)); return; }
+    banner(r.meta.mode === 'mock-fallback' ? 'Served by the mock provider (limit reached, key unavailable or provider error). Verdicts use the deterministic rules only.' : '');
+    renderResult(doc, r);
+    lastJd = r.result.jdMd || '';
+    $('download').hidden = !lastJd;
+  });
+  $('download').addEventListener('click', () => {
+    if (!lastJd) return;
+    const url = win.URL.createObjectURL(new win.Blob([lastJd], { type: 'text/markdown' }));
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = 'jd.md';
+    a.click();
+    win.URL.revokeObjectURL(url);
+  });
+}
+async function boot() {
+  const [samples, defaults] = await Promise.all([fetch('samples.json').then((r) => r.json()), fetch('defaults.criteria.json').then((r) => r.json())]);
+  init(document, { samples, defaults });
+}
+if (typeof document !== 'undefined' && document.getElementById && document.getElementById('run')) boot();

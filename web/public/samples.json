@@ -1,0 +1,84 @@
+{
+  "resume": "Sam Rivera. Associate product analyst based in Springfield.\nSummary: Product-minded analyst with 3 years of experience in marketplace operations, vendor onboarding and data analysis.\nBuilt a vendor onboarding workflow automation in Python and SQL that cut onboarding time by 40 percent.\nDefined KPIs and ran A/B testing on seller listing flows, working with stakeholders across engineering and category teams.\nMaintained the product roadmap and backlog in Jira, and wrote PRDs and user stories for catalog quality features.\nApplied prioritization frameworks to supply chain and logistics requests in an agile team.\nRan user research and collected customer feedback from sellers to shape the next release.\nCreated dashboards in Power BI and spreadsheets for weekly business reviews.\nEducation: B.Tech in Mechanical Engineering.\n",
+  "postings": [
+    {
+      "company": "Northwind Labs",
+      "title": "Associate Product Manager",
+      "url": "https://example.com/jobs/northwind-apm",
+      "location": "Springfield",
+      "payText": "INR 20 LPA",
+      "fundingStage": "c",
+      "text": "About the role\nNorthwind Labs builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 2+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Tailspin Systems",
+      "title": "Product Analyst",
+      "url": "https://example.com/jobs/tailspin-pa",
+      "location": "Springfield",
+      "payText": "INR 22 LPA",
+      "fundingStage": "listed",
+      "text": "About the role\nTailspin Systems builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 7+ years of experience in analytics.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Contoso Retail",
+      "title": "Senior Product Manager",
+      "url": "https://example.com/jobs/contoso-spm",
+      "location": "Springfield",
+      "payText": "INR 40 LPA",
+      "fundingStage": "established",
+      "text": "About the role\nContoso Retail builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 4+ years of experience in analytics.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Fabrikam Commerce",
+      "title": "Category Manager",
+      "url": "https://example.com/jobs/fabrikam-cm",
+      "location": "Springfield",
+      "fundingStage": "d-plus",
+      "text": "About the role\nFabrikam Commerce builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 2+ years of experience in category or vendor management.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Adventure Works",
+      "title": "Associate Product Manager",
+      "url": "https://example.com/jobs/adventure-apm",
+      "location": "Springfield",
+      "payText": "Rs 6 LPA",
+      "fundingStage": "c",
+      "text": "About the role\nAdventure Works builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 1+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Litware",
+      "title": "Software Engineer",
+      "url": "https://example.com/jobs/litware-swe",
+      "location": "Springfield",
+      "payText": "INR 30 LPA",
+      "fundingStage": "listed",
+      "text": "About the role\nLitware builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 3+ years of experience building services.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Wide World Importers",
+      "title": "Associate Product Manager",
+      "url": "https://example.com/jobs/wwi-apm",
+      "location": "Springfield",
+      "payText": "INR 18 LPA",
+      "fundingStage": "seed",
+      "text": "About the role\nWide World Importers builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 2+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Proseware",
+      "title": "Product Operations Analyst",
+      "url": "https://example.com/jobs/proseware-poa",
+      "location": "Springfield",
+      "fundingStage": "listed",
+      "text": "About the role\nProseware builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 2+ years of experience in operations or analytics.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    },
+    {
+      "company": "Woodgrove Systems",
+      "title": "Associate Product Manager",
+      "url": "https://example.com/jobs/woodgrove-apm",
+      "location": "Springfield",
+      "payText": "INR 24 LPA",
+      "fundingStage": "established",
+      "text": "About the role\nWoodgrove Systems builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 5+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+    }
+  ]
+}

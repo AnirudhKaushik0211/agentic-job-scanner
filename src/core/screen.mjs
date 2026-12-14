@@ -1,0 +1,74 @@
+// Single-posting screening shared by the web function and the browser entry: input validation (design section 11)
+// and one agent run with the web budgets. Pure apart from the injected ports.
+import { validate } from './criteria.mjs';
+import { createEnv, runPosting, CAPS } from './agent.mjs';
+export const LIMITS = Object.freeze({
+  bodyBytes: 60000,
+  textMin: 80, textMax: 20000, companyMax: 120, titleMax: 200, urlMax: 500, locationMax: 120, payTextMax: 200,
+  resumeMin: 200, resumeMax: 20000, seenLines: 50, seenLineMax: 200,
+});
+export const WEB_STAGES = ['seed', 'a', 'b', 'c', 'd-plus', 'listed', 'established'];
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+function str(fields, obj, key, min, max, required) {
+  const v = obj[key];
+  if (v === undefined || v === null) {
+    if (required) fields.push(`posting.${key}`);
+    return undefined;
+  }
+  if (typeof v !== 'string') { fields.push(`posting.${key}`); return undefined; }
+  const t = v.trim();
+  if (t.length < min || t.length > max) { fields.push(`posting.${key}`); return undefined; }
+  return t;
+}
+// Returns {ok:true, value:{posting, resume, criteria, seen, criteriaWarnings}} or {ok:false, fields[]}.
+// Fields name the offending inputs only; no input text is echoed.
+export function validateScreenInput(body) {
+  const fields = [];
+  if (!isObj(body)) return { ok: false, fields: ['(body)'] };
+  for (const k of Object.keys(body)) if (!['posting', 'resume', 'criteria', 'seen'].includes(k)) fields.push(k);
+  const p = body.posting;
+  let posting = null;
+  if (!isObj(p)) fields.push('posting');
+  else {
+    for (const k of Object.keys(p)) if (!['company', 'title', 'text', 'url', 'location', 'payText', 'fundingStage'].includes(k)) fields.push(`posting.${k}`);
+    posting = {
+      company: str(fields, p, 'company', 1, LIMITS.companyMax, true),
+      title: str(fields, p, 'title', 1, LIMITS.titleMax, true),
+      text: str(fields, p, 'text', LIMITS.textMin, LIMITS.textMax, true),
+      url: str(fields, p, 'url', 1, LIMITS.urlMax, false),
+      location: str(fields, p, 'location', 1, LIMITS.locationMax, false),
+      payText: str(fields, p, 'payText', 1, LIMITS.payTextMax, false),
+      fundingStage: str(fields, p, 'fundingStage', 1, 20, false),
+    };
+    if (posting.url !== undefined && !/^https?:\/\//i.test(posting.url)) fields.push('posting.url');
+    if (posting.fundingStage !== undefined && !WEB_STAGES.includes(posting.fundingStage)) fields.push('posting.fundingStage');
+    for (const k of Object.keys(posting)) if (posting[k] === undefined) delete posting[k];
+  }
+  const resume = typeof body.resume === 'string' ? body.resume : null;
+  if (resume === null || resume.trim().length < LIMITS.resumeMin || resume.length > LIMITS.resumeMax) fields.push('resume');
+  let seen = [];
+  if (body.seen !== undefined) {
+    if (!Array.isArray(body.seen) || body.seen.length > LIMITS.seenLines || body.seen.some((s) => typeof s !== 'string' || s.length > LIMITS.seenLineMax)) fields.push('seen');
+    else seen = body.seen;
+  }
+  const crit = validate(body.criteria === undefined ? {} : body.criteria, { profile: 'web' });
+  for (const e of crit.errors) fields.push(`criteria.${e.split(':')[0]}`);
+  if (fields.length) return { ok: false, fields: [...new Set(fields)] };
+  return { ok: true, value: { posting, resume, criteria: crit.value, seen, criteriaWarnings: crit.warnings } };
+}
+// ports: {llm, mock, scoreFit, lib, clock, rand?}. mode: 'live' | 'mock'.
+// Returns {result (wire shape, no posting text), trail, llmDisabled}.
+export async function screenPosting({ posting, resume, criteria, seen = [], ports: givenPorts, mode = 'mock', model = 'mock', deadlineMs = null, signal }) {
+  const ports = { ...givenPorts };
+  if (!ports.rand) delete ports.rand; // let createEnv supply the default
+  const env = createEnv({ criteria, resumeText: resume, seenLines: seen.map((text, i) => ({ file: 'seen', n: i + 1, text })).filter((l) => l.text.trim()), companies: [], ports, caps: CAPS.web, allowLookup: false, mode, model, deadlineMs, signal });
+  const r = await runPosting({ posting, env });
+  return {
+    result: {
+      verdict: r.verdict, rule: r.rule, reasons: r.reasons, fitPct: r.fitPct, evidence: r.evidence, rationale: r.rationale,
+      gaps: r.gaps, degraded: r.degraded, warnings: r.warnings, facts: r.facts, jdMd: r.jdMd,
+    },
+    trail: r.trail,
+    llmDisabled: env.run.llmDisabled,
+  };
+}

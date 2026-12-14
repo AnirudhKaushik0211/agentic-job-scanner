@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job posting screener</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Job posting screener</h1>
+  <p>Paste a job description and your resume text, or load the fictional samples. The screener returns Apply, Stretch or Skip with evidence quoted from your resume and a step-by-step audit trail. It screens only: it never applies or contacts anyone.</p>
+
+  <section id="privacy" aria-labelledby="privacy-h">
+    <h2 id="privacy-h">Privacy notice</h2>
+    <p id="privacy-text">In modes (a) and (b), the job text, resume text and criteria you paste are sent to Google's Gemini API to produce the screening. We do not store or log them. Google's free-tier terms may let Google retain and use submitted content. Do not paste anything you are not willing to send to Google. Mode (c) sends nothing.</p>
+    <label><input type="checkbox" id="ack"> I have read this notice</label>
+  </section>
+
+  <section aria-labelledby="mode-h">
+    <h2 id="mode-h">Mode</h2>
+    <label><input type="radio" name="mode" value="mock" checked> (c) Mock: runs in your browser, sends nothing</label>
+    <label><input type="radio" name="mode" value="byok"> (a) Your own Gemini key: runs in your browser, calls Google directly</label>
+    <label><input type="radio" name="mode" value="server"> (b) Owner key: runs on the server, daily limits apply</label>
+    <label id="key-row" hidden>Gemini API key (kept in memory only, never stored)
+      <input type="password" id="api-key" autocomplete="off" spellcheck="false">
+    </label>
+  </section>
+
+  <div id="banner" role="status" hidden></div>
+
+  <section aria-labelledby="posting-h">
+    <h2 id="posting-h">Posting</h2>
+    <label>Samples <select id="sample"><option value="">(choose a sample)</option></select></label>
+    <label>Company <input type="text" id="company" maxlength="120"></label>
+    <label>Title <input type="text" id="title" maxlength="200"></label>
+    <label>Posting URL (shown as text, never fetched) <input type="text" id="url" maxlength="500"></label>
+    <label>Location <input type="text" id="location" maxlength="120"></label>
+    <label>Pay text <input type="text" id="payText" maxlength="200"></label>
+    <label>Funding stage
+      <select id="fundingStage">
+        <option value="">(unknown)</option><option>seed</option><option>a</option><option>b</option><option>c</option><option>d-plus</option><option>listed</option><option>established</option>
+      </select>
+    </label>
+    <label>Job description (80 to 20,000 characters) <textarea id="jd" rows="10" maxlength="20000"></textarea></label>
+    <label>Resume text (200 to 20,000 characters) <textarea id="resume" rows="10" maxlength="20000"></textarea></label>
+    <label>Already seen (optional, one line per posting, for example company and title, up to 50 lines) <textarea id="seen" rows="3"></textarea></label>
+  </section>
+
+  <section aria-labelledby="crit-h">
+    <h2 id="crit-h">Criteria</h2>
+    <label>Minimum funding stage
+      <select id="c-minFundingStage"><option>any</option><option>seed</option><option>a</option><option>b</option><option>c</option><option>d-plus</option><option>listed</option><option>established</option></select>
+    </label>
+    <label>Your years of experience <input type="number" id="c-experienceYears" min="0" max="40" step="0.5"></label>
+    <label><input type="checkbox" id="c-hasPmTitle"> I have held a product manager title</label>
+    <label>Years in product roles <input type="number" id="c-pmYears" min="0" max="40" step="0.5"></label>
+    <label>Stretch at required years <input type="number" id="c-stretchAtYears" min="1" max="40" step="1"></label>
+    <label>Skip at required years <input type="number" id="c-skipAtYears" min="1" max="40" step="1"></label>
+    <label>Annual pay floor (INR) <input type="number" id="c-payFloorAnnualInr" min="0" max="100000000" step="10000"></label>
+    <label>When pay is not stated
+      <select id="c-payUnstated"><option>pass</option><option>stretch</option></select>
+    </label>
+    <label>Preferred role families (comma separated) <input type="text" id="c-preferredRoleFamilies"></label>
+    <label>Stretch role families (comma separated) <input type="text" id="c-stretchRoleFamilies"></label>
+    <label>Apply at fit percent <input type="number" id="c-applyMinFit" min="0" max="100" step="1"></label>
+    <label>Stretch at fit percent <input type="number" id="c-stretchMinFit" min="0" max="100" step="1"></label>
+    <label>Conflict list: companies (one per line) <textarea id="c-conflictEntities" rows="3"></textarea></label>
+    <label>Conflict list: phrases (one per line) <textarea id="c-conflictPhrases" rows="3"></textarea></label>
+  </section>
+
+  <p><button type="button" id="run">Screen this posting</button></p>
+
+  <section id="out" hidden aria-live="polite">
+    <h2>Result</h2>
+    <p id="verdict"></p>
+    <p id="meta"></p>
+    <h3>Reasons</h3><ul id="reasons"></ul>
+    <h3>Evidence from your resume</h3><ul id="evidence"></ul>
+    <h3>Gaps</h3><ul id="gaps"></ul>
+    <h3>Rationale</h3><p id="rationale"></p>
+    <p><button type="button" id="download">Download jd.md</button></p>
+    <h3>Audit trail</h3><ol id="trail"></ol>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
