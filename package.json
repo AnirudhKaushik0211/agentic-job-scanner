@@ -8,6 +8,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test test/",
+    "init": "node src/cli/init.mjs",
     "hygiene": "node scripts/check-hygiene.mjs",
     "vendor-sync": "node scripts/vendor-sync.mjs",
     "build-web": "node scripts/build-web.mjs"

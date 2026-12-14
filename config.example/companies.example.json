@@ -1,0 +1,9 @@
+[
+  { "name": "Northwind Labs", "ats": "greenhouse", "token": "northwindlabs", "fundingClass": "late", "fundingBasis": "fictional example: late-stage round", "aliases": ["Northwind"] },
+  { "name": "Fabrikam Commerce", "ats": "lever", "token": "fabrikam", "fundingClass": "listed", "fundingBasis": "fictional example: listed company" },
+  { "name": "Contoso Retail", "ats": "ashby", "token": "contoso", "fundingClass": "established", "fundingBasis": "fictional example: long-established company" },
+  { "name": "Litware Software", "ats": "smartrecruiters", "token": "LitwareSoftware", "fundingClass": "acquired", "fundingBasis": "fictional example: acquired by an established company" },
+  { "name": "Tailspin Startup", "ats": "greenhouse", "token": "tailspinstartup", "fundingClass": "fail", "fundingPass": false, "fundingBasis": "fictional example: seed stage, below the funding bar" },
+  { "name": "Wingtip Rival", "ats": "lever", "token": "wingtiprival", "fundingClass": "excluded", "fundingBasis": "fictional example: never screened" },
+  { "name": "Adventure Works", "fundingClass": "established", "fundingBasis": "fictional example: no supported job board, listed in the report as check manually" }
+]

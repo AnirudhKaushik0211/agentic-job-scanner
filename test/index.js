@@ -11,6 +11,8 @@ import './fit.test.mjs';
 import './gates.test.mjs';
 import './gemini.test.mjs';
 import './handler.test.mjs';
+import './hygiene.test.mjs';
+import './init.test.mjs';
 import './jd-writer.test.mjs';
 import './mock.test.mjs';
 import './parity.test.mjs';

@@ -1,0 +1,24 @@
+{
+  "experienceYears": 3,
+  "hasPmTitle": false,
+  "pmYears": 0,
+  "skipAtYears": 6,
+  "stretchAtYears": 5,
+  "skipOverBy": 1,
+  "minFundingStage": "c",
+  "payFloorAnnualInr": 1200000,
+  "payUnstated": "stretch",
+  "preferredRoleFamilies": ["product"],
+  "stretchRoleFamilies": ["category", "ops", "enablement"],
+  "applyMinFit": 55,
+  "stretchMinFit": 30,
+  "conflict": {
+    "entities": ["Example Rival Corp"],
+    "phrases": ["example conflicting product line"]
+  },
+  "education": [{ "degree": "BSc Business Studies", "school": "Example University", "notes": "" }],
+  "certifications": [],
+  "languages": ["English"],
+  "locationAliases": ["Springfield", "Remote"],
+  "locationLabel": "Springfield"
+}

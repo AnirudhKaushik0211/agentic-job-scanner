@@ -1,0 +1,8 @@
+{
+  "resume": { "path": "./resume/base-resume.docx" },
+  "logs": ["config/seen.md"],
+  "scanner": { "dir": "../my-private-scanner" },
+  "workspaceRoot": ".",
+  "outputRoot": ".agents/tasks",
+  "provider": { "model": "gemini-3.5-flash-lite", "acknowledgeDataSharing": false }
+}
