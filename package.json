@@ -1,0 +1,15 @@
+{
+  "name": "agentic-job-scanner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Screening agent for job postings: Apply / Stretch / Skip with resume-grounded evidence and an audit trail. Screening only; it never applies or messages anyone.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/",
+    "hygiene": "node scripts/check-hygiene.mjs",
+    "vendor-sync": "node scripts/vendor-sync.mjs",
+    "build-web": "node scripts/build-web.mjs"
+  }
+}

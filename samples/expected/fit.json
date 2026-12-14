@@ -1,0 +1,238 @@
+[
+  {
+    "company": "Northwind Labs",
+    "fitPct": 65,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Tailspin Systems",
+    "fitPct": 39,
+    "level": "too_senior",
+    "direction": "avoid",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Contoso Retail",
+    "fitPct": 62,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "retail",
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Fabrikam Commerce",
+    "fitPct": 62,
+    "level": "ok",
+    "direction": "secondary",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "brand_partners",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Adventure Works",
+    "fitPct": 65,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Litware",
+    "fitPct": 65,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Wide World Importers",
+    "fitPct": 65,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Proseware",
+    "fitPct": 62,
+    "level": "ok",
+    "direction": "avoid",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  },
+  {
+    "company": "Woodgrove Systems",
+    "fitPct": 50,
+    "level": "stretch",
+    "direction": "target",
+    "matched": [
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
+  }
+]

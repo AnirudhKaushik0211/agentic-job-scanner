@@ -1,0 +1,8 @@
+/config/
+/vendor/
+/runs/
+/out/
+node_modules/
+.env
+*.docx
+!samples/**/*.docx

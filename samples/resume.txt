@@ -1,0 +1,9 @@
+Sam Rivera. Associate product analyst based in Springfield.
+Summary: Product-minded analyst with 3 years of experience in marketplace operations, vendor onboarding and data analysis.
+Built a vendor onboarding workflow automation in Python and SQL that cut onboarding time by 40 percent.
+Defined KPIs and ran A/B testing on seller listing flows, working with stakeholders across engineering and category teams.
+Maintained the product roadmap and backlog in Jira, and wrote PRDs and user stories for catalog quality features.
+Applied prioritization frameworks to supply chain and logistics requests in an agile team.
+Ran user research and collected customer feedback from sellers to shape the next release.
+Created dashboards in Power BI and spreadsheets for weekly business reviews.
+Education: B.Tech in Mechanical Engineering.

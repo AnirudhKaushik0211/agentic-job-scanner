@@ -1,0 +1,3 @@
+src/vendor/fitchecker/** -text
+src/vendor/fitchecker.bundle.mjs -text
+*.docx binary

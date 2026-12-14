@@ -1,0 +1,6 @@
+config/
+runs/
+out/
+vendor/
+test/
+docs/
