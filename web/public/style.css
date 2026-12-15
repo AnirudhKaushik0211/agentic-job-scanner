@@ -12,3 +12,5 @@ details { margin: 1.25rem 0; }
 summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
 .note { color: #555; font-size: 0.9rem; margin: 0.3rem 0; }
 #tailor-section { background: #f6faf6; }
+input[type="file"] { display: block; max-width: 100%; margin: 0.3rem 0; font: inherit; }
+#resume-file-status.error { color: #8a1c1c; }

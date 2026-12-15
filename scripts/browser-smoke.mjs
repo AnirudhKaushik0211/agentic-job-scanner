@@ -2,7 +2,8 @@
 // Loads a URL in headless Edge or Chrome, clicks "Try a sample" and "Screen this posting" in mock mode, and fails (exit 1) on
 // any console error, uncaught exception, failed or 4xx/5xx request, request to /api/, or missing verdict.
 // Stubbed-DOM unit tests cannot see a bundle that throws on load in a real browser; this can.
-// Usage: node scripts/browser-smoke.mjs [--url <url>] [--shots <dir>] [--browser <path>]
+// It also uploads fictional resume files (.docx, .txt, a PDF and an oversize file) through the real file input and checks the upload makes no request.
+// Usage: node scripts/browser-smoke.mjs [--url <url>] [--shots <dir>] [--browser <path>] [--shot-format png|jpeg] [--shot-quality 1-100]
 //   default URL: the local dev server (web/dev-server.mjs), started on a free port and stopped afterwards.
 //   Use it with the live URL only in mock mode: it never selects mode (a) or (b) and never types a key.
 // It kills only the browser process it launched (by PID) and removes its own temporary profile.
@@ -11,9 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startDevServer } from '../web/dev-server.mjs';
+import { makeDocxBuffer } from '../test/helpers/make-docx.mjs';
 const argv = process.argv.slice(2);
 const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 const SHOTS = opt('--shots') || join(tmpdir(), 'browser-test');
+const SHOT_FORMAT = opt('--shot-format') === 'jpeg' ? 'jpeg' : 'png';
+const SHOT_QUALITY = Math.min(100, Math.max(1, Number(opt('--shot-quality')) || 80));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout: ${what}`)), ms))]);
 function findBrowser() {
@@ -35,6 +39,7 @@ const ok = (m) => console.log('ok  ', m);
 let server = null;
 let child = null;
 let profile = null;
+let fixtureDir = null;
 function cleanup() {
   if (child && child.pid) {
     try {
@@ -43,6 +48,7 @@ function cleanup() {
     } catch { /* already gone */ }
   }
   if (server) server.close();
+  if (fixtureDir) { try { rmSync(fixtureDir, { recursive: true, force: true }); } catch { /* best effort */ } }
   if (profile) setTimeout(() => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* best effort */ } }, 1000).unref();
 }
 async function main() {
@@ -75,6 +81,7 @@ async function main() {
   let id = 0;
   const pending = new Map();
   const reqs = new Map();
+  const allUrls = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); return; }
@@ -84,6 +91,8 @@ async function main() {
     if (d.method === 'Log.entryAdded' && p.entry.level === 'error' && !/status of 4\d\d|status of 5\d\d/.test(p.entry.text)) fail(`log error: ${p.entry.text} ${p.entry.url || ''}`.slice(0, 300));
     if (d.method === 'Network.requestWillBeSent') {
       reqs.set(p.requestId, p.request.url);
+      allUrls.push(`${p.request.method} ${p.request.url}`);
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(p.request.method)) fail(`non-GET request: ${p.request.method} ${p.request.url}`);
       if (/\/api\//.test(new URL(p.request.url).pathname)) fail(`unexpected request to ${p.request.url} (smoke must stay in mock mode)`);
     }
     if (d.method === 'Network.responseReceived' && p.response.status >= 400) fail(`HTTP ${p.response.status} ${p.response.url}`);
@@ -96,8 +105,8 @@ async function main() {
     return r.result.result.value;
   };
   const shot = async (name) => {
-    const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-    const f = join(SHOTS, `smoke-${name}.png`);
+    const r = await send('Page.captureScreenshot', { format: SHOT_FORMAT, ...(SHOT_FORMAT === 'jpeg' ? { quality: SHOT_QUALITY } : {}), captureBeyondViewport: true });
+    const f = join(SHOTS, `smoke-${name}.${SHOT_FORMAT === 'jpeg' ? 'jpg' : 'png'}`);
     writeFileSync(f, Buffer.from(r.result.data, 'base64'));
     console.log('screenshot:', f);
   };
@@ -134,6 +143,59 @@ async function main() {
   if (!/Stretch must be below Skip/.test(banner)) fail(`stretch >= skip showed no clear message (banner: "${banner}")`);
   else ok(`criteria message: ${banner}`);
   await shot('3-criteria-message');
+  // Resume file upload through the real file input. Fictional fixtures only, in a temp dir that cleanup removes.
+  fixtureDir = mkdtempSync(join(tmpdir(), 'smoke-fixtures-'));
+  const resumeTxt = readFileSync(new URL('../samples/resume.txt', import.meta.url), 'utf8');
+  const docxPath = join(fixtureDir, 'resume.docx');
+  const txtPath = join(fixtureDir, 'resume.txt');
+  const pdfPath = join(fixtureDir, 'resume.pdf');
+  const bigPath = join(fixtureDir, 'big.txt');
+  writeFileSync(docxPath, makeDocxBuffer(resumeTxt.split(/\r?\n/).filter((l) => l.trim()), { deflate: true }));
+  writeFileSync(txtPath, resumeTxt);
+  writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< >>\nendobj\n');
+  writeFileSync(bigPath, Buffer.alloc(2 * 1024 * 1024 + 1, 0x61));
+  const docRoot = (await send('DOM.getDocument', { depth: 0 })).result.root.nodeId;
+  const inputNode = (await send('DOM.querySelector', { nodeId: docRoot, selector: '#resume-file' })).result.nodeId;
+  if (!inputNode) { fail('page has no #resume-file input'); return; }
+  const upload = async (path) => {
+    await send('DOM.setFileInputFiles', { nodeId: inputNode, files: [path] });
+    let s = '';
+    for (let i = 0; i < 20; i++) {
+      await sleep(250);
+      s = await ev("document.querySelector('#resume-file-status').textContent");
+      if (s && s !== 'Reading file...') break;
+    }
+    return s;
+  };
+  const resumeValue = () => ev("document.querySelector('#resume').value");
+  await ev("document.querySelector('#resume').value = 'unchanged marker'");
+  const netBefore = reqs.size;
+  const sPdf = await upload(pdfPath);
+  if (sPdf !== 'PDF files are not supported yet: export your resume as .docx or paste the text') fail(`pdf upload message was "${sPdf}"`);
+  else if ((await resumeValue()) !== 'unchanged marker') fail('pdf upload changed the resume box');
+  else ok('pdf upload shows the not-supported message and leaves the resume box alone');
+  const sBig = await upload(bigPath);
+  if (!/larger than 2 MB/.test(sBig)) fail(`oversize upload message was "${sBig}"`);
+  else ok(`oversize upload: ${sBig}`);
+  const sTxt = await upload(txtPath);
+  const txtLen = (await resumeValue()).length;
+  if (!/^Loaded \d+ characters from resume\.txt/.test(sTxt) || txtLen < 200) fail(`txt upload failed: "${sTxt}" (${txtLen} chars)`);
+  else ok(`txt upload: ${sTxt}`);
+  await ev("document.querySelector('#remember').click()");
+  const sDocx = await upload(docxPath);
+  const docxVal = await resumeValue();
+  if (!/^Loaded \d+ characters from resume\.docx/.test(sDocx) || docxVal.length < 200) fail(`docx upload failed: "${sDocx}" (${docxVal.length} chars)`);
+  else ok(`docx upload: ${sDocx}`);
+  const stored = JSON.parse(await ev("JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])))"));
+  if (stored['ajs.resume.v1'] !== docxVal || stored['ajs.remember.v1'] !== '1') fail('Remember did not store the uploaded text');
+  else if (Object.keys(stored).length !== 2 || Object.values(stored).some((v) => /resume\.docx|resume\.txt|big\.txt/.test(v))) fail('localStorage holds more than the resume text and the opt-in flag');
+  else ok('localStorage holds only the extracted text and the opt-in flag; no file name');
+  if ((await ev("document.querySelector('#resume-file').value")) !== '') fail('file input was not cleared');
+  await sleep(500);
+  if (reqs.size !== netBefore) fail(`uploads made ${reqs.size - netBefore} network request(s): ${allUrls.slice(netBefore).join(', ')}`);
+  else ok('uploads made no network request');
+  await shot('4-upload');
+  await ev("document.querySelector('#clear-resume').click()");
   ws.close();
 }
 const guard = setTimeout(() => { fail('global timeout (120 s)'); cleanup(); process.exit(1); }, 120000);

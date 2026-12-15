@@ -18,6 +18,10 @@
   <section aria-labelledby="posting-h">
     <h2 id="posting-h">Job and resume</h2>
     <label>Job description (80 to 20,000 characters) <textarea id="jd" rows="10" maxlength="20000"></textarea></label>
+    <label for="resume-file">Upload resume file (.docx, .txt or .md, up to 2 MB)</label>
+    <input type="file" id="resume-file" accept=".docx,.txt,.md,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-file-note resume-file-status">
+    <p class="note" id="resume-file-note">Parsed in your browser. The file is not uploaded.</p>
+    <p id="resume-file-status" class="note" role="status" aria-live="polite"></p>
     <label>Base resume text (200 to 20,000 characters) <textarea id="resume" rows="10" maxlength="20000"></textarea></label>
     <label><input type="checkbox" id="remember"> Remember my resume in this browser</label>
     <p class="note" id="remember-note">Saved in this browser only. Nothing is stored unless you tick the box.</p>

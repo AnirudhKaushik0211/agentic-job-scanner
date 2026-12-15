@@ -24,6 +24,7 @@ import './planner.test.mjs';
 import './policy.test.mjs';
 import './public-lookup.test.mjs';
 import './ratelimit.test.mjs';
+import './resume-file.test.mjs';
 import './resume-store.test.mjs';
 import './schemas.test.mjs';
 import './tailor.test.mjs';

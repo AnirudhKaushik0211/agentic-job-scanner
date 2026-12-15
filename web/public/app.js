@@ -7,6 +7,7 @@ import { createMockProvider } from './core/llm/mock.mjs';
 import { createGeminiProvider } from './core/llm/gemini.mjs';
 import { LlmError } from './core/llm/provider.mjs';
 import { detectPosting } from './core/detect.mjs';
+import { parseResumeFile, LIMITS } from './resume-file.js';
 import { loadResume, saveResume, clearResume, mergeDetected } from './resume-store.js';
 import * as lib from './vendor/fitchecker.bundle.mjs';
 const scoreFit = makeScoreFit(lib);
@@ -244,6 +245,32 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   const persist = () => { if (store) saveResume(store, $('resume').value, $('remember').checked); };
   $('resume').addEventListener('input', persist);
   $('remember').addEventListener('change', persist);
+  // Resume file upload: parsed in this page and never sent. Only the extracted text goes into the textarea.
+  let fileSeq = 0;
+  $('resume-file').addEventListener('change', async () => {
+    const input = $('resume-file');
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const seq = ++fileSeq;
+    const status = $('resume-file-status');
+    status.classList.remove('error');
+    status.textContent = 'Reading file...';
+    const r = await parseResumeFile(file);
+    if (seq !== fileSeq) return;
+    if (!r.ok) {
+      status.classList.add('error');
+      status.textContent = r.message;
+    } else {
+      const safeName = String(file.name || '').replace(/[\u0000-\u001F\u007F-\u009F]/g, '').slice(0, 80);
+      $('resume').value = r.text;
+      let msg = `Loaded ${r.text.length} characters from ${safeName}. This replaced the text in the box.`;
+      if (r.truncated) msg += ` Only the first ${LIMITS.maxChars.toLocaleString('en-US')} characters were loaded.`;
+      if (r.text.length < 200) msg += ' The text is under 200 characters, which is too short to screen.';
+      status.textContent = msg;
+      persist();
+    }
+    input.value = '';
+  });
   $('clear-resume').addEventListener('click', () => {
     if (store) clearResume(store);
     $('resume').value = '';

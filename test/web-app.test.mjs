@@ -95,7 +95,10 @@ function fakeDom() {
   const els = new Map();
   const make = (tag) => {
     const handlers = {};
+    const classes = new Set();
     const el = {
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+      files: null,
       tag, value: '', checked: false, hidden: false, children: [], _text: '', handlers,
       appendChild(c) { el.children.push(c); },
       addEventListener(ev, fn) { handlers[ev] = fn; },
@@ -334,4 +337,99 @@ test('title hint: shown when the JD has no detectable title, hidden once a title
   doc.els.get('title').value = '';
   jd.handlers.input();
   assert.equal(doc.els.get('title').value, '', 'a title the visitor edited stays theirs');
+});
+
+// ---- resume file upload (client-side parse) ----
+const fileOf = (name, content, extra = {}) => { const b = Buffer.from(content); return { name, size: b.length, arrayBuffer: async () => new Uint8Array(b).buffer, ...extra }; };
+const pick = async (doc, file) => { const input = doc.els.get('resume-file'); input.files = [file]; await input.handlers.change(); };
+const longResume = `${resumeText}`;
+test('upload markup: label, accept list, exact note, polite status region, no inline handlers', () => {
+  assert.match(html, /<label for="resume-file">Upload resume file \(\.docx, \.txt or \.md, up to 2 MB\)<\/label>/);
+  const input = /<input type="file" id="resume-file"([^>]*)>/.exec(html);
+  assert.ok(input);
+  assert.ok(input[1].includes('accept=".docx,.txt,.md,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"'));
+  assert.ok(input[1].includes('aria-describedby="resume-file-note resume-file-status"'));
+  assert.ok(html.includes('<p class="note" id="resume-file-note">Parsed in your browser. The file is not uploaded.</p>'));
+  assert.match(html, /<p id="resume-file-status" class="note" role="status" aria-live="polite"><\/p>/);
+  assert.equal(/\son[a-z]+=/i.test(html), false);
+  assert.ok(html.indexOf('id="resume-file"') < html.indexOf('id="resume"'));
+});
+test('upload: a .txt file fills the resume box, reports the count and resets the input', async () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  doc.els.get('resume').value = 'old text';
+  await pick(doc, fileOf('my resume.txt', longResume));
+  assert.equal(doc.els.get('resume').value, longResume.trim());
+  const status = doc.els.get('resume-file-status');
+  assert.equal(status.textContent, `Loaded ${longResume.trim().length} characters from my resume.txt. This replaced the text in the box.`);
+  assert.equal(status.classList.contains('error'), false);
+  assert.equal(doc.els.get('resume-file').value, '');
+});
+test('upload: short text warns, long text reports truncation, control characters are stripped from the shown name', async () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  await pick(doc, fileOf('a\u0007b.txt', 'short resume'));
+  assert.ok(doc.els.get('resume-file-status').textContent.includes('from ab.txt.'));
+  assert.ok(doc.els.get('resume-file-status').textContent.endsWith('The text is under 200 characters, which is too short to screen.'));
+  await pick(doc, fileOf('n'.repeat(100) + '.txt', 'x'.repeat(30000)));
+  assert.equal(doc.els.get('resume').value.length, 20000);
+  const s = doc.els.get('resume-file-status').textContent;
+  assert.ok(s.includes('Only the first 20,000 characters were loaded.'));
+  assert.ok(s.includes(`from ${'n'.repeat(80)}.`));
+});
+test('upload: remember ticked stores only the text; the file name is nowhere in storage; unticked stores nothing', async () => {
+  const storage = memStorage();
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults, storage });
+  await pick(doc, fileOf('private-name.txt', longResume));
+  assert.equal(storage.m.size, 0, 'unticked: nothing stored');
+  doc.els.get('remember').checked = true;
+  doc.els.get('remember').handlers.change();
+  await pick(doc, fileOf('private-name.txt', `${longResume}\nUpdated line`));
+  const values = [...storage.m.values()];
+  assert.deepEqual([...storage.m.keys()].sort(), ['ajs.remember.v1', 'ajs.resume.v1']);
+  assert.ok(values.every((v) => v === '1' || v === doc.els.get('resume').value));
+  assert.equal(storage.m.get('ajs.resume.v1'), doc.els.get('resume').value);
+  assert.ok(storage.m.get('ajs.resume.v1').endsWith('Updated line'));
+  assert.equal(values.some((v) => v.includes('private-name')), false);
+});
+test('upload: an unsupported file leaves the resume box unchanged and shows the message', async () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  doc.els.get('resume').value = 'keep me';
+  await pick(doc, fileOf('cv.pdf', '%PDF-1.4 fake'));
+  assert.equal(doc.els.get('resume').value, 'keep me');
+  assert.equal(doc.els.get('resume-file-status').textContent, 'PDF files are not supported yet: export your resume as .docx or paste the text');
+  assert.equal(doc.els.get('resume-file-status').classList.contains('error'), true);
+  assert.equal(doc.els.get('resume-file').value, '');
+  await pick(doc, fileOf('ok.txt', longResume));
+  assert.equal(doc.els.get('resume-file-status').classList.contains('error'), false);
+});
+test('upload: a slower earlier parse cannot overwrite a newer one', async () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const slow = fileOf('slow.txt', 'SLOW '.repeat(60), { arrayBuffer: async () => { await gate; return new Uint8Array(Buffer.from('SLOW '.repeat(60))).buffer; } });
+  const first = pick(doc, slow);
+  await pick(doc, fileOf('fast.txt', 'FAST '.repeat(60)));
+  release();
+  await first;
+  assert.ok(doc.els.get('resume').value.startsWith('FAST'));
+  assert.ok(doc.els.get('resume-file-status').textContent.includes('fast.txt'));
+});
+test('upload: no network call is made, and the screening request body still has exactly posting, resume, criteria', async () => {
+  const doc = fakeDom();
+  doc.querySelector = () => ({ value: 'server' });
+  const calls = [];
+  const fetchImpl = async (u, init) => { calls.push({ u, body: init && init.body }); return { status: 200, json: async () => ({ error: 'x' }) }; };
+  init(doc, { samples: samplesJson(), defaults, fetchImpl });
+  await pick(doc, fileOf('r.txt', longResume));
+  assert.equal(calls.length, 0, 'upload used no network');
+  doc.els.get('jd').value = samplePostings[0].text;
+  await doc.els.get('run').click();
+  assert.equal(calls.length, 1);
+  const body = JSON.parse(calls[0].body);
+  assert.deepEqual(Object.keys(body).sort(), ['criteria', 'posting', 'resume']);
+  assert.equal(calls[0].body.includes('r.txt'), false);
 });
