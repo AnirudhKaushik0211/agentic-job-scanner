@@ -76,14 +76,15 @@ export async function screenPosting({ posting, resume, criteria, seen = [], port
   const env = createEnv({ criteria, resumeText: resume, seenLines: seen.map((text, i) => ({ file: 'seen', n: i + 1, text })).filter((l) => l.text.trim()), companies: [], ports, caps: CAPS.web, allowLookup: false, mode, model, deadlineMs, signal, tailor: true });
   // Priority: your value > model value > regex guess > fallback. Fallbacks are used for the run only, never reported as detected.
   const det = detectPosting(posting.text);
-  const firstLine = String(posting.text || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
   const merged = { ...posting };
   // fundingStage is not copied: only the visitor's own value reaches the run (source 'user'); detected stages come from the core tools.
   for (const k of ['url', 'location', 'payText']) if (!merged[k] && det[k]) merged[k] = det[k];
   merged.autoCompany = !posting.company;
   merged.autoTitle = !posting.title;
   merged.company = posting.company || det.company || 'Unknown company';
-  merged.title = posting.title || det.title || firstLine.slice(0, LIMITS.titleMax);
+  // No title from you or the text: the run uses an empty title and the verdict is capped at Stretch (rule 9, 'title not detected').
+  merged.title = posting.title || det.title || '';
+  merged.titleMissing = !merged.title;
   const r = await runPosting({ posting: merged, env });
   const dm = r.detectedModel || {};
   const pick = (k) => posting[k] || dm[k] || det[k] || '';

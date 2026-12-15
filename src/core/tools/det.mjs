@@ -87,7 +87,7 @@ export const classifyRole = defineTool({
   effects: ['none'],
   inputSchema: {},
   run(_env, state) {
-    return { ok: true, output: { family: state.facts.family, titlePass: state.facts.title.pass } };
+    return { ok: true, output: { family: state.facts.family, titlePass: state.facts.title.pass, titleMissing: Boolean(state.facts.titleMissing) } };
   },
 });
 

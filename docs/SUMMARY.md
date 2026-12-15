@@ -120,3 +120,7 @@ No `jd.md` was written for the two Skips, which is the intended behavior.
 5. **Bootstrapped and YC-backed**: today they are hints with no stage. Map them to `seed`? Under `minFundingStage: c` that would Skip them.
 6. **Default `minFundingStage`**: keep `c` or change to `any`.
 7. **Tenth sample**: keep Bluebird in the web sample list, or drop it so the page keeps 9 samples.
+
+## Detection patterns and the blank-title policy
+
+Company and title are read from the pasted text with regex only (see README, "Detected company and title"). Trailing notes and funding phrases are removed from the company name so `Bluebird Logistics (Series C funded)` becomes `Bluebird Logistics`, while the funding stage is still detected from the full text. When no title can be found, the field stays blank with a visible hint, the verdict is capped at Stretch with the reason `title not detected`, and the result notes that role-family checks used no title. Typing a title lifts the cap. The first line of the text is no longer used as a hidden fallback title.

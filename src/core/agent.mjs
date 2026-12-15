@@ -53,7 +53,7 @@ function buildResult(env, state) {
     gaps: gapsFrom(state.fit),
     tailoring: state.tailoring || null,
     degraded: Boolean(state.degraded),
-    warnings: [...state.warnings, ...(f.notes || []).map((n) => `Fact note: ${n}`)],
+    warnings: [...state.warnings, ...(state.posting.titleMissing ? ['No title was detected or entered: role-family checks used no title, so the verdict is capped at Stretch. Add the title for a more accurate screen.'] : []), ...(f.notes || []).map((n) => `Fact note: ${n}`)],
     facts: {
       years: f.years || 0,
       yearsSource: state.model && f.years > (state.rx ? state.rx.years : 0) ? 'model, quote verified' : 'regex',

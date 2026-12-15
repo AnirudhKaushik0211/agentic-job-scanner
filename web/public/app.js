@@ -196,9 +196,12 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   if (defaults) fillCriteria(set, defaults);
   const touched = new Set();
   const current = () => Object.fromEntries(DETECTED.map((k) => [k, $(k).value]));
+  // The hint shows while a job description is present and the Title field is empty.
+  const showTitleHint = () => { $('title-hint').hidden = Boolean($('title').value.trim()) || $('jd').value.trim().length < 80; };
   const showDetected = (vals) => {
     for (const k of DETECTED) $(k).value = vals[k];
-    $('detected').hidden = !DETECTED.some((k) => String(vals[k] || '').trim());
+    $('detected').hidden = !DETECTED.some((k) => String(vals[k] || '').trim()) && $('jd').value.trim().length < 80;
+    showTitleHint();
   };
   const setFundingSource = (key) => { $('fundingSource').textContent = FUNDING_LABELS[key] || FUNDING_LABELS.unknown; };
   // A detected or recalled stage pre-fills the select but is never sent unless the visitor touched it.
@@ -215,6 +218,7 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   for (const k of DETECTED) {
     $(k).addEventListener('input', () => {
       touched.add(k);
+      if (k === 'title') showTitleHint();
       if (k === 'fundingStage') { setFundingSource('user'); $(k).title = ''; }
     });
   }

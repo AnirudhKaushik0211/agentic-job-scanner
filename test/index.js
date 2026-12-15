@@ -6,6 +6,7 @@ import './cli.test.mjs';
 import './core-hygiene.test.mjs';
 import './criteria.test.mjs';
 import './detect.test.mjs';
+import './detect-formats.test.mjs';
 import './dev-server.test.mjs';
 import './dedupe.test.mjs';
 import './file-source.test.mjs';

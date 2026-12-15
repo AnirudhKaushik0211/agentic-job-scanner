@@ -203,3 +203,11 @@ node scripts/build-web.mjs --check
 ## License
 
 MIT, see [LICENSE](LICENSE). The vendored fit-checker keeps its own MIT license in `src/vendor/fitchecker/LICENSE`.
+
+### Detected company and title
+
+Detection is regex only and never throws; every field is blank when unknown.
+
+- **Company** comes from `Company:`, `About the company: X`, `About us` followed by `X is ...`, `About X`, `X Overview`, `Why X`, `At X, we`, `Join X`, `X is hiring` and a sentence such as `Kirana Club (a Meesho company) is ...`. The most specific consistent name wins. Bracketed notes, funding phrases (`(Series C funded)`, `- Series B`), `, a ... company` tails and legal suffixes (`Inc.`, `Ltd`) are cut from the name; the funding stage is still read from the full text. Generic phrases such as `About the role`, `Overview` or `Job Description` are never a company.
+- **Title** comes, in order, from a label (`Title:`, `Job Title:`, `Position:`, `Role:`, `Role -`, `Job Role:`, `Position Title:`), a short role-like line in the first four lines (at most 90 characters, with a role word such as manager, product, analyst, associate, strategist), then a sentence saying `looking for a(n) ...`, `hiring a(n) ...` or `as a(n) ..., you will`. Section headers and long sentences are never titles.
+- **Blank title policy.** Many pasted postings (for example a LinkedIn paste that opens with `About the job` and a paragraph) have no title. The page then shows `Title not found in the text. Add it for a more accurate screen.` next to the Title field, the role-family check (rule 7) is not applied, the verdict is capped at Stretch with the reason `title not detected`, and the result warnings say that role-family checks used no title. Hard rules (years, pay, funding, conflict, injection) still Skip. Typing a title (or editing the detected one) sends it with the request and lifts the cap; it then goes through the normal title gate and role-family check.

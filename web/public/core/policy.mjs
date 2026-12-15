@@ -17,6 +17,7 @@ export function regexFacts(posting, criteria) {
     family: roleFamily(posting.title),
     pay: parsePay(posting),
     title: titleGate(posting.title || ''),
+    titleMissing: Boolean(posting.titleMissing),
     injection: injectionSuspected(text),
   };
 }
@@ -34,6 +35,7 @@ export function mergeFacts(rx, model, posting, criteria) {
     family: rx.family,
     pay: { stated: rx.pay.stated, annualInr: rx.pay.annualInr, source: rx.pay.stated ? 'regex' : 'none' },
     title: rx.title,
+    titleMissing: rx.titleMissing,
     injection: rx.injection,
     signals: [],
     notes,
@@ -137,7 +139,8 @@ export function decide({ criteria, facts, dedupe, conflict, funding, fit, lowCon
   }
   const inPref = criteria.preferredRoleFamilies.includes(facts.family);
   const inStretch = criteria.stretchRoleFamilies.includes(facts.family);
-  if (!inPref && !inStretch) {
+  // Without a title the role family is unknown: do not Skip on it, but the verdict cannot be Apply.
+  if (!inPref && !inStretch && !facts.titleMissing) {
     return skip('7', facts.family === 'other' ? 'title not classified' : `role family ${facts.family} is not in the preferred or stretch lists`);
   }
   if (fit && fit.fitPct < criteria.stretchMinFit) return skip('8', `fit ${fit.fitPct}% is below stretchMinFit ${criteria.stretchMinFit}`);
@@ -146,6 +149,7 @@ export function decide({ criteria, facts, dedupe, conflict, funding, fit, lowCon
   if (facts.years >= criteria.stretchAtYears) caps.push(`JD requires ${facts.years}+ years (stretch at ${criteria.stretchAtYears})`);
   if (!inPref && inStretch) caps.push(`role family ${facts.family} is a stretch family`);
   if (fit && fit.fitPct < criteria.applyMinFit) caps.push(`fit ${fit.fitPct}% is below applyMinFit ${criteria.applyMinFit}`);
+  if (facts.titleMissing) caps.push('title not detected');
   if (criteria.minFundingStage !== 'any' && !funding.verified) caps.push('funding unknown or unverified');
   if (lowConfidence) caps.push('thin posting: low confidence');
   if (!facts.pay.stated && criteria.payUnstated === 'stretch') caps.push('pay not stated');

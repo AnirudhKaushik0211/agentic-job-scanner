@@ -316,3 +316,22 @@ test('DOM: stretch-at-years equal to or above skip-at-years shows a visible mess
     assert.ok(scrolled >= 1, 'banner scrolled into view');
   }
 });
+
+test('title hint: shown when the JD has no detectable title, hidden once a title is present or typed', () => {
+  assert.match(html, /id="title-hint"[^>]*hidden>Title not found in the text\. Add it for a more accurate screen\.</);
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  const jd = doc.els.get('jd');
+  jd.value = `About the job\nAbout the Role\nWe are building a team that works on many things for many people.\n${'More text for the posting. '.repeat(5)}`;
+  jd.handlers.input();
+  assert.equal(doc.els.get('title').value, '');
+  assert.equal(doc.els.get('detected').hidden, false, 'the fields are reachable so the title can be typed');
+  assert.equal(doc.els.get('title-hint').hidden, false);
+  doc.els.get('title').value = 'Product Analyst';
+  doc.els.get('title').handlers.input();
+  assert.equal(doc.els.get('title-hint').hidden, true);
+  jd.value = `Associate Product Manager\n${'More text for the posting. '.repeat(5)}`;
+  doc.els.get('title').value = '';
+  jd.handlers.input();
+  assert.equal(doc.els.get('title').value, '', 'a title the visitor edited stays theirs');
+});

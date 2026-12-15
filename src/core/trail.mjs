@@ -18,7 +18,7 @@ export const TRAIL_WHITELIST = {
   check_level: { years: 'number', bucket: ['ok', 'stretch', 'skip', 'unknown'] },
   check_pay: { stated: 'boolean', annualInr: 'number', belowFloor: 'boolean' },
   check_funding: { source: FSOURCE, rank: [...FUNDING_RANK, null], verified: 'boolean', excluded: 'boolean' },
-  classify_role: { family: FAMILIES, titlePass: 'boolean' },
+  classify_role: { family: FAMILIES, titlePass: 'boolean', titleMissing: 'boolean' },
   extract_posting: { attempts: 'number', minYears: 'number', family: FAMILIES, injection: 'boolean', signals: 'number', notes: 'number', recall: STAGES },
   lookup_public: { outcome: ['found', 'not_found', 'error', 'skipped'], stage: STAGES, requests: 'number', cached: 'boolean' },
   lookup_company: { stage: STAGES, source: FSOURCE },
