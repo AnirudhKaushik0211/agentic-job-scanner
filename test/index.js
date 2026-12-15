@@ -9,6 +9,7 @@ import './detect.test.mjs';
 import './detect-formats.test.mjs';
 import './dev-server.test.mjs';
 import './dedupe.test.mjs';
+import './docs.test.mjs';
 import './file-source.test.mjs';
 import './fit.test.mjs';
 import './funding.test.mjs';
@@ -18,6 +19,7 @@ import './handler.test.mjs';
 import './hygiene.test.mjs';
 import './init.test.mjs';
 import './jd-writer.test.mjs';
+import './md-to-docx.test.mjs';
 import './mock.test.mjs';
 import './parity.test.mjs';
 import './planner.test.mjs';
@@ -45,3 +47,4 @@ test('test/index.js imports every *.test.mjs file', () => {
   const src = readFileSync(join(dir, 'index.js'), 'utf8');
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.test.mjs'))) assert.ok(src.includes(`import './${f}';`), `missing import for ${f}`);
 });
+
