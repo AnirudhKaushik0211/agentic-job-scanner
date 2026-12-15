@@ -15,8 +15,9 @@ function gapsOf(fit) {
   return out;
 }
 const inResume = (word, resumeText) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(word)}(?![A-Za-z0-9])`, 'i').test(resumeText);
-// The one generated sentence must be supported by the resume: verbatim quotes, no new numbers, no new proper
-// nouns or tools, and no mention of a keyword the resume does not show.
+// The one generated sentence must be supported by the resume: verbatim quotes, no new numbers, every content word
+// present in the resume, and no mention of a keyword the resume does not show.
+const FUNCTION_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'with', 'in', 'of', 'on', 'for', 'to', 'at', 'by', 'who', 'that', 'is', 'are', 'was', 'were', 'has', 'have', 'had', 'as', 'from', 'across', 'using', 'while']);
 function summaryOk(summary, quotes, resumeText, resumeN, fit) {
   if (!summary) return false;
   if (!quotes.length) return false;
@@ -26,8 +27,10 @@ function summaryOk(summary, quotes, resumeText, resumeN, fit) {
   }
   const resumeNums = new Set(resumeText.match(/\d+/g) || []);
   for (const d of summary.match(/\d+/g) || []) if (!resumeNums.has(d)) return false;
+  // Every word must appear in the resume (whole word, any case) unless it is a plain function word. This also
+  // covers lowercase and first-word claims such as titles, seniority, certifications or tools.
   const words = summary.match(/[A-Za-z][A-Za-z0-9+#]*/g) || [];
-  for (const w of words.slice(1)) if (w.length >= 2 && /^[A-Z]/.test(w) && !inResume(w, resumeText)) return false;
+  for (const w of words) if (!FUNCTION_WORDS.has(w.toLowerCase()) && !inResume(w, resumeText)) return false;
   for (const k of fit.keywords || []) if (k.status !== 'matched' && mentionsKeyword(k.canonical, summary)) return false;
   return true;
 }

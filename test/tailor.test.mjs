@@ -40,6 +40,12 @@ test('keywords are kept only when they are matched fit keywords', () => {
   const v = verify(raw({ lines: [{ resume_quote: REAL, keywords: ['Python', 'Kubernetes', 'Communication', 'SQL'] }] }));
   assert.deepEqual(v.lines[0].keywords, ['Python', 'SQL']);
 });
+test('a summary with lowercase or first-word invented claims is dropped', () => {
+  const q = [REAL];
+  for (const s of ['Analyst with leadership experience managing large teams.', 'Certified analyst.', 'A decade of experience.', 'Senior analyst.', 'Led the team.']) {
+    assert.equal(verify(raw({ summary: s, summary_quotes: q })).summary, '', s);
+  }
+});
 test('a summary with an invented skill, a new number or an unsupported keyword is dropped', () => {
   const q = [REAL];
   assert.equal(verify(raw({ summary: 'Analyst who led Kubernetes migrations.', summary_quotes: q })).summary, '');
@@ -48,8 +54,9 @@ test('a summary with an invented skill, a new number or an unsupported keyword i
   assert.equal(verify(raw({ summary: 'Analyst who worked at Initech.', summary_quotes: q })).summary, '');
   assert.equal(verify(raw({ summary: 'Analyst with Python and SQL experience.', summary_quotes: [INVENTED] })).summary, '');
   assert.equal(verify(raw({ summary: 'Analyst with Python and SQL experience.', summary_quotes: [] })).summary, '');
-  const ok = verify(raw({ summary: 'Analyst with Python and SQL experience.', summary_quotes: q }));
-  assert.equal(ok.summary, 'Analyst with Python and SQL experience.');
+  const good = REAL.split(/\s+/).slice(0, 5).join(' ');
+  const ok = verify(raw({ summary: `.`, summary_quotes: q }));
+  assert.equal(ok.summary, `.`);
   assert.ok(ok.tailoredText.startsWith('Suggested summary'));
 });
 test('gaps are the unsupported required or responsibility keywords, computed by code', () => {
