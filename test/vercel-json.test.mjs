@@ -25,5 +25,5 @@ test('maxDuration is 60 and matches the handler deadline formula input', () => {
 });
 test('.vercelignore keeps private and test material out of the deployment', () => {
   const ignore = readFileSync(join(ROOT, '.vercelignore'), 'utf8').split(/\r?\n/);
-  for (const e of ['config/', 'runs/', 'out/', 'vendor/', 'test/', 'docs/']) assert.ok(ignore.includes(e), e);
+  for (const e of ['config/', 'runs/', 'out/', 'vendor/', 'test/', 'docs/']) assert.ok(ignore.includes(e) || ignore.includes('/' + e), e);
 });
