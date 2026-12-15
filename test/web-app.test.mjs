@@ -4,8 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, samplePostings, resumeText } from './helpers/env.mjs';
 import { SENTINEL_KEY, webPosting } from './helpers/web.mjs';
+import { DEFAULT_CRITERIA } from '../src/core/criteria.mjs';
 import { buildWeb } from '../scripts/build-web.mjs';
-import { buildApiRequest, screenInBrowser, screenOnServer, readCriteria, fillCriteria, init, messageFor } from '../web/public/app.js';
+import { buildApiRequest, screenInBrowser, screenOnServer, readCriteria, fillCriteria, init, messageFor, FIELD_TEXT } from '../web/public/app.js';
 const PUB = join(ROOT, 'web', 'public');
 const html = readFileSync(join(PUB, 'index.html'), 'utf8');
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
@@ -283,4 +284,35 @@ test('page markup: funding source label and the Wikidata privacy line sit beside
   const priv = /<section id="privacy"[\s\S]*?<\/section>/.exec(html)[0];
   assert.ok(priv.indexOf('id="privacy-text"') < priv.indexOf('id="privacy-lookup"'));
   assert.ok(priv.includes('www.wikidata.org'));
+});
+test('messageFor maps every request field path to human text, never a raw path', async () => {
+  const paths = ['(body)', 'posting', ...['text', 'company', 'title', 'url', 'location', 'payText', 'fundingStage'].map((k) => `posting.${k}`), 'resume', 'seen', 'criteria', ...Object.keys(DEFAULT_CRITERIA).map((k) => `criteria.${k}`), 'criteria.conflict.entities', 'criteria.conflict.phrases'];
+  for (const p of paths) {
+    assert.ok(FIELD_TEXT[p], `missing text for ${p}`);
+    const msg = messageFor({ fields: [p] });
+    assert.equal(msg.includes(p) && p.includes('.'), false, `raw path leaked for ${p}`);
+  }
+  assert.equal(messageFor({ fields: ['posting.text', 'resume'] }), 'Job description must be 80 to 20,000 characters. Resume must be 200 to 20,000 characters.');
+  assert.match(messageFor({ fields: ['criteria.somethingNew'] }), /^Criteria are not valid/);
+  // Real validator output is covered: every field it returns for bad input has text.
+  const r = await screenInBrowser({ posting: { text: 'x', url: 'ftp://a', fundingStage: 'zz' }, resume: 'y', criteria: { ...defaults, skipAtYears: 2, stretchAtYears: 2, applyMinFit: 10, stretchMinFit: 20, payUnstated: 'no' }, seen: [] }, { mode: 'mock' });
+  assert.equal(r.ok, false);
+  for (const p of r.fields) assert.ok(FIELD_TEXT[p], `validator field without text: ${p}`);
+});
+test('DOM: stretch-at-years equal to or above skip-at-years shows a visible message and no result', async () => {
+  for (const [stretch, skip] of [['4', '4'], ['7', '3']]) {
+    const doc = fakeDom();
+    let scrolled = 0;
+    doc.els.get('banner').scrollIntoView = () => { scrolled += 1; };
+    init(doc, { samples: samplesJson(), defaults });
+    doc.els.get('try-sample').handlers.click();
+    doc.els.get('c-stretchAtYears').value = stretch;
+    doc.els.get('c-skipAtYears').value = skip;
+    await doc.els.get('run').click();
+    assert.equal(doc.els.get('banner').hidden, false, `${stretch}/${skip}`);
+    assert.match(doc.els.get('banner').textContent, /Stretch must be below Skip/);
+    assert.equal(doc.els.get('banner').textContent.includes('criteria.'), false);
+    assert.equal(doc.els.get('verdict').textContent, '');
+    assert.ok(scrolled >= 1, 'banner scrolled into view');
+  }
 });

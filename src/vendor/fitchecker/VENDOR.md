@@ -6,6 +6,7 @@
 - Copied byte for byte by `scripts/vendor-sync.mjs`. Never edit these files by hand.
 - `../fitchecker.bundle.mjs` is generated from them (one ESM module for CLI, function and browser).
 - `lib/docx.cjs` is copied for the CLI resume adapter only; it is not part of the bundle.
+- `lib/store-io.cjs` (Node-only profile encryption) is copied but not bundled; the bundle uses a throwing stub so a browser never evaluates it.
 
 | File | SHA-256 |
 |---|---|

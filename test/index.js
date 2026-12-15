@@ -1,6 +1,7 @@
 // Entry point for `node --test test/`. Node 22+ treats a directory argument as a module path, so this file
 // loads every *.test.mjs in one process (static imports, no top-level await). Keep the list in sync: the check below fails when it is not.
 import './adapters.test.mjs';
+import './browser-bundle.test.mjs';
 import './cli.test.mjs';
 import './core-hygiene.test.mjs';
 import './criteria.test.mjs';

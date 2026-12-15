@@ -97,7 +97,53 @@ const MESSAGES = {
   TOO_LARGE: 'The request is too large.',
   INPUT_INVALID: 'Some inputs are out of range.',
 };
-export const messageFor = (r) => (r.fields && r.fields.length ? `${MESSAGES.INPUT_INVALID} Check: ${r.fields.join(', ')}` : MESSAGES[r.code] || 'The request failed.');
+// Human text for every field path the request validation can report (src/core/screen.mjs, src/core/criteria.mjs web profile).
+export const FIELD_TEXT = {
+  '(body)': 'The request was not understood',
+  posting: 'Job description is required',
+  'posting.text': 'Job description must be 80 to 20,000 characters',
+  'posting.company': 'Company must be 1 to 120 characters',
+  'posting.title': 'Job title must be 1 to 200 characters',
+  'posting.url': 'Link must start with http:// or https:// and be at most 500 characters',
+  'posting.location': 'Location must be 1 to 120 characters',
+  'posting.payText': 'Pay text must be 1 to 200 characters',
+  'posting.fundingStage': 'Funding stage must be one of seed, a, b, c, d-plus, listed or established',
+  resume: 'Resume must be 200 to 20,000 characters',
+  seen: 'Seen list must have at most 50 lines of at most 200 characters',
+  criteria: 'Criteria are not valid',
+  'criteria.experienceYears': 'Your years of experience must be a number from 0 to 40',
+  'criteria.hasPmTitle': 'PM title must be yes or no',
+  'criteria.pmYears': 'Your PM years must be a number from 0 to 40',
+  'criteria.skipAtYears': 'Skip at required years must be a whole number from 1 to 40. Stretch must be below Skip',
+  'criteria.stretchAtYears': 'Stretch at required years must be a whole number from 1 to 40. Stretch must be below Skip',
+  'criteria.skipOverBy': 'Skip over by must be a number from 0 to 10',
+  'criteria.minFundingStage': 'Minimum funding stage is not a valid choice',
+  'criteria.payFloorAnnualInr': 'Pay floor must be a number from 0 to 100,000,000',
+  'criteria.payUnstated': 'When pay is unstated must be pass or stretch',
+  'criteria.preferredRoleFamilies': 'Preferred role families must be a comma-separated list of known families',
+  'criteria.stretchRoleFamilies': 'Stretch role families must be a comma-separated list of known families',
+  'criteria.applyMinFit': 'Apply minimum fit must be a number from 0 to 100',
+  'criteria.stretchMinFit': 'Stretch minimum fit must be a number from 0 to 100 and below Apply minimum fit',
+  'criteria.conflict': 'Conflict list is not valid',
+  'criteria.conflict.entities': 'Conflict entities must be at most 50 lines of at most 80 characters',
+  'criteria.conflict.phrases': 'Conflict phrases must be at most 50 lines of at most 80 characters',
+  'criteria.education': 'Education entries are not valid',
+  'criteria.certifications': 'Certifications must be at most 50 items of at most 80 characters',
+  'criteria.languages': 'Languages must be at most 50 items of at most 80 characters',
+  'criteria.locationAliases': 'Location aliases must be at most 50 items of at most 80 characters',
+  'criteria.locationLabel': 'Location label must be at most 80 characters',
+  'criteria.fitRulesOverride': 'Advanced fit rules cannot be set on the web page',
+};
+export const messageFor = (r) => {
+  if (!(r.fields && r.fields.length)) return MESSAGES[r.code] || 'The request failed.';
+  const seen = new Set();
+  const parts = [];
+  for (const k of r.fields) {
+    const text = FIELD_TEXT[k] || (/^criteria\./.test(k) ? 'Criteria are not valid' : `${k} is not valid`);
+    if (!seen.has(text)) { seen.add(text); parts.push(text); }
+  }
+  return parts.join('. ') + '.';
+};
 // ---- DOM (textContent only) ----
 function fill(doc, id, items) {
   const ul = doc.getElementById(id);
@@ -136,7 +182,12 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   let apiKey = '';
   let lastJd = '';
   const mode = () => (doc.querySelector ? (doc.querySelector('input[name="mode"]:checked') || { value: 'mock' }).value : 'mock');
-  const banner = (text) => { $('banner').textContent = text; $('banner').hidden = !text; };
+  // Errors can come from the criteria section far below the banner, so bring the banner into view.
+  const banner = (text) => {
+    $('banner').textContent = text;
+    $('banner').hidden = !text;
+    if (text && typeof $('banner').scrollIntoView === 'function') $('banner').scrollIntoView({ block: 'center' });
+  };
   const form = () => {
     const posting = { text: $('jd').value };
     for (const key of DETECTED) if ($(key).value.trim() && (key !== 'fundingStage' || touched.has(key))) posting[key] = $(key).value;

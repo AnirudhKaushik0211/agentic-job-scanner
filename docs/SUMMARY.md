@@ -107,6 +107,10 @@ No `jd.md` was written for the two Skips, which is the intended behavior.
 - Pay parsing keeps the old scanner's quirks. For example, `Rs 1.2 Cr` as a single value is not parsed.
 - The real conflict list is not filled in. Only the example entry exists. If the list is empty, the guardrail is off.
 
+## Browser bundle fix
+- The live page was dead because the browser bundle evaluated `Buffer` at load (vendored `store-io.cjs`). `scripts/vendor-sync.mjs` now keeps Node-only modules out of the bundle (stub for `store-io`); the vendored source is untouched.
+- New guards: `test/browser-bundle.test.mjs` (static scan plus clean-context evaluation) and `scripts/browser-smoke.mjs` (real headless browser, mock mode only; see README). Lesson: stubbed-DOM tests missed this.
+- Validation banner now shows readable text, and stretch at or above skip shows "Stretch must be below Skip".
 ## OPEN DECISIONS (need your call)
 
 1. **Repo name**: keep `agentic-job-scanner` or pick another name.
