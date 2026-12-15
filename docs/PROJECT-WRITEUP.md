@@ -64,14 +64,14 @@ At the last measured run, `node --test test/` reported 361 tests: 359 passed, no
 
 ## Considered and decided against: a model-chosen next step
 
-The owner decided to keep the deterministic design after a feasibility study of letting a model choose the next step.
+Owner decision, 2026-12-14: keep the deterministic design after a desk study of letting a model choose the next step. The full study is in [docs/FEASIBILITY-MODEL-CHOSEN-STEP.md](FEASIBILITY-MODEL-CHOSEN-STEP.md). It was not run against a built controller, so nothing below is a benchmark result.
 
-- **No past failure would have improved.** The blank-title and funding-note cases were fixed in code. Unknown-startup funding cannot be resolved by any allowed tool: Wikidata only separates listed or large companies, so a model-chosen step has nothing to call.
-- **More cost.** Model calls per screening would rise from 3 to about 4 to 6, and latency from about 10 seconds to about 12 to 16 seconds. These are estimates, on a free quota whose real numbers are unverified.
-- **More risk.** If the chooser reads posting text, a pasted posting could try to steer it. If it reads only state flags, its decision is a three-line `if` that code already makes.
-- **Decision.** The design stays deterministic. The study set go/no-go thresholds that would justify revisiting it: never more permissive than the baseline, 100% agreement on hard Skips and sample verdicts, 3 of 3 injection cases handled, at least 15 points better title and company accuracy, at most 2 extra calls on average and a 95th-percentile latency of at most 20 seconds.
+- **No known past failure would have improved.** The blank-title and funding-note cases were fixed in code. Unknown-startup funding cannot be resolved by any allowed tool: Wikidata only separates listed or large companies, so a model-chosen step has nothing to call.
+- **More cost (estimate).** Model calls per screening would rise from 3 (measured) to roughly 4 to 6, and latency from about 10.4 s (measured on one run: 2126, 1773 and 6539 ms for the three model steps) to roughly 12 to 16 s. The Gemini free-tier quota is not verified, so the effect on the daily cap is unknown.
+- **More risk.** If a chooser read posting text, a pasted posting could try to steer it. If it read only state flags, its decision would be a three-line `if` that code already makes.
+- **Go/no-go thresholds, if it is ever revisited:** never more permissive than the baseline, 100% agreement on hard Skips and sample verdicts, 3 of 3 injection cases handled, at least 15 points better title and company accuracy, at most 2 extra calls on average and a 95th-percentile latency of at most 20 s. These were set in the study and never tested.
 
-**Interview talking point: is it really an agent?** Honest answer: it is a bounded agentic workflow, not an autonomous agent. A code planner selects tools from a registry according to state. A model is used at three fixed points and never picks a tool. Code owns the verdict, and the model can only make it more cautious. That was a deliberate choice, and I evaluated the alternative and rejected it on evidence, not on convenience.
+**Interview talking point: is it really an agent?** Honest answer: it is a bounded agentic workflow, not an autonomous agent. A code planner selects tools from a registry according to state. A model is used at three fixed points and never picks a tool. Code owns the verdict, and the model can only make it more cautious. I kept it deterministic after a desk study that found no known case a model-chosen step would fix. I did not build or measure the alternative.
 
 ## Open decisions
 

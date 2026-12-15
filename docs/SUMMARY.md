@@ -2,7 +2,7 @@
 
 ## What was built
 
-A screening agent that merges the private job scanner with the public `resume-jd-fit-checker`. For each job posting it returns **Apply**, **Stretch** or **Skip**, with verbatim resume quotes as evidence and a per-step audit trail. It only screens. It has no code to apply, message, email or push.
+A bounded agentic screening workflow (not an autonomous agent) that merges the private job scanner with the public `resume-jd-fit-checker`. For each job posting it returns **Apply**, **Stretch** or **Skip**, with verbatim resume quotes as evidence and a per-step audit trail. It only screens. It has no code to apply, message, email or push.
 
 - **Shared core** (`src/core`): a planner runs deterministic tools first (regex facts, duplicates, conflict list, level, pay, funding, role family). It calls the model only when those checks pass. Model output is schema-validated and can only make a verdict more cautious.
 - **Fit scoring**: a vendored, unmodified copy of the MIT fit-checker (`src/vendor/fitchecker/`, hashes in `VENDOR.md`).
