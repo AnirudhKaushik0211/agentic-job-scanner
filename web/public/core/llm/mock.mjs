@@ -1,4 +1,5 @@
 // Deterministic mock provider (design section 7). Same schemas and verifier as live mode; never reads a key.
+import { mockTailoring } from '../tailor.mjs';
 import { yearsReq, roleFamily, requiresPmTitle, injectionSuspected } from '../gates.mjs';
 
 const MAX_EVIDENCE = 3;
@@ -22,8 +23,9 @@ function run(task, input, lib) {
     const worst = ys.find((y) => y.min === maxMin);
     const pm = ys.filter((y) => y.product).reduce((a, y) => Math.max(a, y.min), 0);
     return {
-      company: p.company,
-      title: p.title,
+      company: p.autoCompany ? '' : p.company,
+      title: p.autoTitle ? '' : p.title,
+      location: p.location || '',
       min_years_experience: ys.length ? maxMin : null,
       years_quote: worst ? worst.ctx.slice(0, 300) : '',
       min_pm_years: pm || null,
@@ -36,6 +38,7 @@ function run(task, input, lib) {
   }
   if (task === 'lookup_company_recall') return { stage: 'unknown' };
   if (task === 'build_evidence') return mockEvidence(input, lib);
+  if (task === 'tailor_resume') return mockTailoring(input, lib);
   throw new Error(`mock: unknown task ${task}`);
 }
 

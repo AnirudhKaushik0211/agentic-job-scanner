@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CLI entry. Flags: --dry-run --source file|scan --input <path> --out <dir> --max-postings <n>.
+// CLI entry. Flags: --dry-run --source file|scan --input <path> --out <dir> --max-postings <n> --tailor.
 // Exit codes: 0 success, 1 source unavailable, 2 config/input error, 3 provider fatal.
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -20,15 +20,16 @@ import { loadScanPostings, loadScanModules, makeRefetch, ScanUnavailable } from 
 import { slugify } from '../core/text.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const USAGE = 'usage: node src/cli/main.mjs [--dry-run] [--source file|scan] [--input <path>] [--out <dir>] [--max-postings <1-200>]';
+const USAGE = 'usage: node src/cli/main.mjs [--dry-run] [--source file|scan] [--input <path>] [--out <dir>] [--max-postings <1-200>] [--tailor]';
 const CONFIG_KEYS = ['resume', 'logs', 'scanner', 'workspaceRoot', 'outputRoot', 'provider'];
 
 export function parseArgs(argv) {
-  const out = { dryRun: false, source: null, input: null, out: null, maxPostings: 15 };
+  const out = { dryRun: false, source: null, input: null, out: null, maxPostings: 15, tailor: false };
   const takes = { '--source': 'source', '--input': 'input', '--out': 'out', '--max-postings': 'maxPostings' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') out.dryRun = true;
+    else if (a === '--tailor') out.tailor = true;
     else if (takes[a]) {
       const v = argv[++i];
       if (v === undefined || v.startsWith('--')) return { error: `${a} needs a value` };
@@ -158,7 +159,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     const envObj = createEnv({
       criteria, resumeText, seenLines: seen.lines, companies,
       ports: { llm, mock, scoreFit, lib, clock, jdWriter, refetch },
-      caps: CAPS.cli, allowLookup: mode === 'live', mode, model,
+      caps: CAPS.cli, allowLookup: mode === 'live', mode, model, tailor: args.tailor,
     });
 
     const results = [];

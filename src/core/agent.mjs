@@ -3,7 +3,7 @@ import { getTool } from './tools/registry.mjs';
 import { parseFactsRegex, PREFILTER } from './tools/det.mjs';
 import { fetchPosting, writeJd, finish } from './tools/io.mjs';
 import { scoreFit, decideTool, verifyTool, decisionInput } from './tools/judge.mjs';
-import { extractPosting, lookupCompany, buildEvidence, TASK_CAPS } from './tools/llm.mjs';
+import { extractPosting, lookupCompany, buildEvidence, tailorResume, TASK_CAPS } from './tools/llm.mjs';
 import { LlmError } from './llm/provider.mjs';
 import { next, MAX_STEPS } from './planner.mjs';
 import { decide } from './policy.mjs';
@@ -12,14 +12,15 @@ import { sanitizeText, randomHex } from './text.mjs';
 import { renderJdMd } from './render.mjs';
 
 // Referenced so bundlers and readers see that these modules register the tools used by name below.
-export const REGISTERED = [fetchPosting, parseFactsRegex, ...PREFILTER, extractPosting, lookupCompany, scoreFit, buildEvidence, decideTool, verifyTool, writeJd, finish];
+export const REGISTERED = [fetchPosting, parseFactsRegex, ...PREFILTER, extractPosting, lookupCompany, scoreFit, buildEvidence, decideTool, verifyTool, tailorResume, writeJd, finish];
 
-export const CAPS = Object.freeze({ cli: { total: 5 }, web: { total: 4 } });
+// tailor: one extra model call beyond total, used only by tailor_resume (worst case total + 1).
+export const CAPS = Object.freeze({ cli: { total: 5, tailor: 1 }, web: { total: 4, tailor: 1 } });
 
 // ports: {llm, mock, scoreFit, lib, clock:{now()}, jdWriter?, refetch?, rand?}
-export function createEnv({ criteria, resumeText, seenLines = [], companies = [], ports, caps = CAPS.cli, allowLookup = true, mode = 'mock', model = 'mock', deadlineMs = null, signal }) {
+export function createEnv({ criteria, resumeText, seenLines = [], companies = [], ports, caps = CAPS.cli, allowLookup = true, mode = 'mock', model = 'mock', deadlineMs = null, signal, tailor = false }) {
   const env = {
-    criteria, resumeText, seenLines, companies, caps, allowLookup, mode, model, deadlineMs, signal,
+    criteria, resumeText, seenLines, companies, caps, allowLookup, mode, model, deadlineMs, signal, tailor,
     ports: { rand: () => randomHex(4), ...ports },
     run: { llmDisabled: false },
   };
@@ -49,6 +50,7 @@ function buildResult(env, state) {
     evidence: state.evidence || [],
     rationale: state.rationale || '',
     gaps: gapsFrom(state.fit),
+    tailoring: state.tailoring || null,
     degraded: Boolean(state.degraded),
     warnings: [...state.warnings, ...(f.notes || []).map((n) => `Fact note: ${n}`)],
     facts: {
@@ -64,7 +66,7 @@ export async function runPosting({ posting, env, maxSteps = MAX_STEPS }) {
   const clock = env.ports.clock;
   const state = {
     posting: { ...posting },
-    budget: { used: 0, extract: 0, lookup: 0, evidence: 0 },
+    budget: { used: 0, extract: 0, lookup: 0, evidence: 0, tailor: 0 },
     warnings: [],
     degraded: false,
     evidenceTries: 0,
@@ -85,7 +87,7 @@ export async function runPosting({ posting, env, maxSteps = MAX_STEPS }) {
     }
     addStep(trail, { tool: name, why, ok: r.ok, ms: clock.now() - t0, output: r.output, llm: r.llm, error: r.error });
     // Degradation or new evidence may change the verdict inputs; keep a computed decision current.
-    if (state.decided && name !== 'decide' && name !== 'verify' && name !== 'write_jd' && name !== 'finish') state.decision = decide(decisionInput(env, state));
+    if (state.decided && name !== 'decide' && name !== 'verify' && name !== 'tailor_resume' && name !== 'write_jd' && name !== 'finish') state.decision = decide(decisionInput(env, state));
     return r;
   }
 
@@ -102,6 +104,7 @@ export async function runPosting({ posting, env, maxSteps = MAX_STEPS }) {
     if (act.tool === 'extract_posting') state.extractDone = true;
     if (act.tool === 'lookup_company') state.lookupDone = true;
     if (act.tool === 'score_fit') state.scored = true;
+    if (act.tool === 'tailor_resume') state.tailored = true;
   }
   if (!state.finished) {
     // Step budget breached: end with the verdict from known facts, degraded, never throw.
@@ -121,6 +124,7 @@ export async function runPosting({ posting, env, maxSteps = MAX_STEPS }) {
     jdMd: result.verdict === 'Skip' ? null : state.jdMd,
     jdPath: state.jdPath || null,
     fit: state.fit,
+    detectedModel: state.detectedModel || null,
     trail,
   };
 }

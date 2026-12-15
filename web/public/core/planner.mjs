@@ -52,6 +52,7 @@ export function next(state, env) {
   }
   if (!state.decided) return go('decide', 'policy over facts, funding and fit');
   if (!state.verified) return go('verify', 'quotes, claims and verdict consistency');
+  if (env.tailor && state.decision.verdict !== 'Skip' && !state.tailored) return go('tailor_resume', 'suggestions grounded in the resume');
   if (state.decision.verdict !== 'Skip' && !state.written) return go('write_jd', `${state.decision.verdict} verdict`);
   return go('finish', 'verdict reached');
 }

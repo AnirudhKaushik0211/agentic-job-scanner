@@ -3,6 +3,9 @@ import { validateEvidence } from './schemas.mjs';
 import { normQuote, sanitizeText, escapeRegex } from './text.mjs';
 import { VERDICT_RANK } from './policy.mjs';
 
+// A canonical name such as 'Kubernetes / containers' counts as mentioned when any of its parts appears in the text.
+const parts = (c) => c.split(/\s*[\/()]\s*/).map((x) => x.trim()).filter((x) => x.length >= 3);
+export const mentionsKeyword = (canonical, text) => parts(canonical).some((x) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(x)}(?![A-Za-z0-9])`, 'i').test(text));
 // Checks 1, 2, 3 and 6 on a model (or deterministic) evidence result.
 // Returns {ok, evidence, rationale, dropped, problems[]}. `ok` is false when the rationale itself is unsupported.
 export function verifyEvidence({ raw, resumeText, jdText, fit }) {
@@ -23,9 +26,7 @@ export function verifyEvidence({ raw, resumeText, jdText, fit }) {
   }
   // check 3, rationale side: it must not name a keyword that is unsupported or a red flag as if it were matched.
   const rationale = schema.value.rationale;
-  // A canonical name such as 'Kubernetes / containers' counts as mentioned when any of its parts appears.
-  const parts = (c) => c.split(/\s*[\/()]\s*/).map((x) => x.trim()).filter((x) => x.length >= 3);
-  const mentions = (c) => parts(c).some((x) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(x)}(?![A-Za-z0-9])`, 'i').test(rationale));
+  const mentions = (c) => mentionsKeyword(c, rationale);
   const bad = fit.keywords.filter((k) => (k.status === 'unsupported' || k.status === 'redflag') && mentions(k.canonical));
   if (bad.length) problems.push(`rationale mentions keywords that are not matched: ${bad.slice(0, 3).map((k) => k.canonical).join(', ')}`);
   return { ok: problems.length === 0, evidence, rationale: sanitizeText(rationale, 600), dropped, problems };

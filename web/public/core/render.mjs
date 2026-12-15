@@ -1,6 +1,23 @@
 // Markdown renderers for jd.md and the run report. Pure string builders.
 const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
+// Suggestions only: every line below is copied from the base resume, nothing is rewritten or invented.
+function tailoringSection(t) {
+  if (!t) return [];
+  return [
+    '## Tailored resume suggestions',
+    '',
+    'Every line is copied from your base resume. Review before using; nothing here is added or rewritten.',
+    ...(t.summary ? ['', `- Suggested summary: ${t.summary}`] : []),
+    '',
+    '### Lines to lead with',
+    ...(t.lines.length ? t.lines.map((l) => `- ${l.text}${l.keywords.length ? ` (${l.keywords.join(', ')})` : ''}`) : ['- none matched']),
+    '',
+    '### Not in your resume',
+    ...(t.gaps.length ? t.gaps.map((g) => `- ${g}`) : ['- none flagged']),
+    '',
+  ];
+}
 export function renderJdMd(r) {
   const f = r.facts || {};
   const lines = [
@@ -24,6 +41,7 @@ export function renderJdMd(r) {
     ...(r.gaps.length ? r.gaps.map((g) => `- ${g}`) : ['- none flagged']),
     '',
     ...(r.warnings.length ? ['## Warnings', ...r.warnings.map((w) => `- ${w}`), ''] : []),
+    ...tailoringSection(r.tailoring),
     '## Full posting text',
     '',
     r.posting.text,

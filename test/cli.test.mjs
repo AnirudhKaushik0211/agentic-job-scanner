@@ -101,7 +101,8 @@ test('unknown flags, including --company and --no-write-jd, exit 2 with usage', 
 
 test('parseArgs accepts the five documented flags', () => {
   const r = parseArgs(['--dry-run', '--source', 'file', '--input', 'a.json', '--out', 'o', '--max-postings', '7']);
-  assert.deepEqual(r.args, { dryRun: true, source: 'file', input: 'a.json', out: 'o', maxPostings: 7 });
+  assert.deepEqual(r.args, { dryRun: true, source: 'file', input: 'a.json', out: 'o', maxPostings: 7, tailor: false });
+  assert.equal(parseArgs(['--tailor']).args.tailor, true);
 });
 
 test('input errors exit 2: missing --input, missing path, bad criteria, unknown config key, bad resume', async () => {

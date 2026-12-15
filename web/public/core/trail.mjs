@@ -23,6 +23,7 @@ export const TRAIL_WHITELIST = {
   lookup_company: { stage: STAGES, source: FSOURCE },
   score_fit: { fitPct: 'number', matched: 'number', unsupported: 'number', redflag: 'number', level: ['ok', 'stretch', 'too_senior', 'unknown'], direction: ['target', 'secondary', 'neutral', 'avoid'], thin: 'boolean' },
   build_evidence: { attempts: 'number', items: 'number', deterministic: 'boolean' },
+  tailor_resume: { attempts: 'number', lines: 'number', dropped: 'number', gaps: 'number', deterministic: 'boolean' },
   decide: { verdict: VERDICTS, rule: ['0', '1', '2', '3', '3b', '4', '5', '6', '7', '8', '9', '10'] },
   verify: { ok: 'boolean', dropped: 'number', consistent: 'boolean', reportedRank: 'number', noLlmRank: 'number', injectionWarning: 'boolean' },
   write_jd: { written: 'boolean', reason: ['ok', 'exists', 'no_writer', 'outside_root', 'error'] },

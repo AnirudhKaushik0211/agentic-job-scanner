@@ -6,10 +6,11 @@ import { buildPrompt } from '../prompts.mjs';
 import { shortHash, randomHex } from '../text.mjs';
 import { mergeFacts, matchConflict, resolveFunding } from '../policy.mjs';
 import { mockEvidence } from '../llm/mock.mjs';
+import { verifyTailoring, mockTailoring } from '../tailor.mjs';
 
 // Per-task invocation caps inside the per-posting total (design section 6).
-export const TASK_CAPS = { extract_posting: 2, lookup_company_recall: 1, build_evidence: 2 };
-const BUDGET_KEY = { extract_posting: 'extract', lookup_company_recall: 'lookup', build_evidence: 'evidence' };
+export const TASK_CAPS = { extract_posting: 2, lookup_company_recall: 1, build_evidence: 2, tailor_resume: 1 };
+const BUDGET_KEY = { extract_posting: 'extract', lookup_company_recall: 'lookup', build_evidence: 'evidence', tailor_resume: 'tailor' };
 
 export function budgetLeft(env, state, task) {
   if (env.deadlineMs && env.ports.clock.now() > env.deadlineMs) return false;
@@ -57,9 +58,12 @@ export const extractPosting = defineTool({
       state.degraded = true;
       return { ok: false, error: 'BUDGET', output: {} };
     }
-    const res = await callModel(env, state, 'extract_posting', { posting: { company: p.company, title: p.title, text: p.text } }, { repair: true });
+    const res = await callModel(env, state, 'extract_posting', { posting: { company: p.company, title: p.title, location: p.location || '', autoCompany: Boolean(p.autoCompany), autoTitle: Boolean(p.autoTitle), text: p.text } }, { repair: true });
     if (!res) return { ok: false, error: state.lastLlmError || 'LLM', output: {} };
     state.model = res.value;
+    state.detectedModel = { company: res.value.company, title: res.value.title, location: res.value.location };
+    if (p.autoCompany && res.value.company) p.company = res.value.company;
+    if (p.autoTitle && res.value.title) p.title = res.value.title;
     state.facts = mergeFacts(state.rx, res.value, p, env.criteria);
     const info = { company: p.company, aliases: (state.entry && state.entry.aliases) || [] };
     state.conflict = matchConflict({ criteria: env.criteria, company: info.company, aliases: info.aliases, text: p.text, signals: state.facts.signals, extra: p.extraConflict || null });
@@ -139,5 +143,42 @@ export const buildEvidence = defineTool({
       output: { attempts: res.attempts, items: res.value.evidence.length, deterministic: false },
       llm: { task: 'build_evidence', attempts: res.attempts, promptHash: res.promptHash, usage: res.usage },
     };
+  },
+});
+// One extra model call beyond the per-posting total (caps.tailor). The model only points at resume lines;
+// verifyTailoring keeps what is verbatim and builds the output from the resume itself.
+function tailorBudgetLeft(env, state) {
+  if (env.deadlineMs && env.ports.clock.now() > env.deadlineMs) return false;
+  return state.budget.tailor < TASK_CAPS.tailor_resume && state.budget.used < env.caps.total + (env.caps.tailor || 0);
+}
+export const tailorResume = defineTool({
+  name: 'tailor_resume',
+  effects: ['model-call'],
+  inputSchema: { fit: 'object', resumeText: 'string' },
+  async run(env, state) {
+    if (!state.fit) return { ok: false, error: 'NO_FIT', output: {} };
+    const verify = (raw) => verifyTailoring({ raw, resumeText: env.resumeText, fit: state.fit });
+    const finishWith = (v, deterministic, res) => {
+      state.tailoring = { summary: v.summary, lines: v.lines, gaps: v.gaps, tailoredText: v.tailoredText, dropped: v.dropped, deterministic };
+      const output = { attempts: res ? res.attempts : 0, lines: v.lines.length, dropped: v.dropped, gaps: v.gaps.length, deterministic };
+      return res ? { ok: true, output, llm: { task: 'tailor_resume', attempts: res.attempts, promptHash: res.promptHash, usage: res.usage } } : { ok: true, output };
+    };
+    const fallback = (extraDropped = 0) => {
+      const v = verify(mockTailoring({ fit: state.fit, resumeText: env.resumeText }, env.ports.lib));
+      return finishWith({ ...v, dropped: v.dropped + extraDropped }, true, null);
+    };
+    if (env.run.llmDisabled || !tailorBudgetLeft(env, state)) return fallback();
+    const wasDegraded = state.degraded; // tailoring never degrades the verdict run
+    const res = await callModel(env, state, 'tailor_resume', {
+      resumeText: env.resumeText,
+      posting: { company: state.posting.company, title: state.posting.title, text: state.posting.text },
+      fit: state.fit,
+      matched: state.fit.keywords.filter((k) => k.status === 'matched').map((k) => k.canonical),
+    }, { repair: false });
+    state.degraded = wasDegraded;
+    if (!res) return fallback();
+    const v = verify(res.value);
+    if (!v.lines.length) return fallback(v.dropped);
+    return finishWith(v, false, res);
   },
 });

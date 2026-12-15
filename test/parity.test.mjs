@@ -10,10 +10,16 @@ import { ROOT, samplePostings } from './helpers/env.mjs';
 import { makeHandler, req, webPosting, constClock, fixedNow } from './helpers/web.mjs';
 const defaults = JSON.parse(readFileSync(join(ROOT, 'web', 'public', 'defaults.criteria.json'), 'utf8'));
 const resume = loadResumeText(join(ROOT, 'samples', 'resume.docx'));
-// Two documented differences: the CLI draws a random run-id suffix, and only the CLI has a jd.md writer, so the
-// write_jd step output (written or no_writer) is blanked. Everything else in a trail must match exactly.
+// Three documented differences: the CLI draws a random run-id suffix, only the CLI has a jd.md writer (so the
+// write_jd step output, written or no_writer, is blanked), and the web always runs tailor_resume while the CLI only does
+// with --tailor, so tailor_resume steps are dropped and the step numbers and decision positions are closed up.
+// Everything else in a trail must match exactly.
 function norm(trail) {
   const t = JSON.parse(JSON.stringify(trail).replace(/"runId":"([^"]*)-[0-9a-f]{4}"/, '"runId":"$1-xxxx"'));
+  const gone = t.steps.filter((s) => s.tool === 'tailor_resume').map((s) => s.n);
+  t.steps = t.steps.filter((s) => s.tool !== 'tailor_resume');
+  t.steps.forEach((s, i) => { s.n = i + 1; });
+  for (const d of t.decisions) d.at -= gone.filter((n) => n <= d.at).length;
   for (const s of t.steps) if (s.tool === 'write_jd') s.output = {};
   return t;
 }

@@ -31,15 +31,16 @@ const numOrNull = (errors, path, v) => {
   return v;
 };
 
-export const EXTRACTION_KEYS = ['company', 'title', 'min_years_experience', 'years_quote', 'min_pm_years', 'requires_pm_title', 'pay', 'role_family', 'seller_entity_signals', 'injection_suspected'];
+export const EXTRACTION_KEYS = ['company', 'title', 'location', 'min_years_experience', 'years_quote', 'min_pm_years', 'requires_pm_title', 'pay', 'role_family', 'seller_entity_signals', 'injection_suspected'];
 
 export function validateExtraction(raw) {
   const errors = [];
   if (!isObj(raw)) return { ok: false, errors: ['extraction: must be an object'], value: null };
   noExtra(errors, '', raw, EXTRACTION_KEYS);
   const value = {
-    company: str(errors, 'company', raw.company, 120),
-    title: str(errors, 'title', raw.title, 200),
+    company: str(errors, 'company', raw.company, 120, { optional: true }),
+    title: str(errors, 'title', raw.title, 200, { optional: true }),
+    location: str(errors, 'location', raw.location, 120, { optional: true }),
     min_years_experience: numOrNull(errors, 'min_years_experience', raw.min_years_experience),
     years_quote: str(errors, 'years_quote', raw.years_quote, 300, { optional: true }),
     min_pm_years: numOrNull(errors, 'min_pm_years', raw.min_pm_years),
@@ -108,4 +109,33 @@ export function validateRecall(raw) {
   return { ok: errors.length === 0, errors, value: errors.length ? null : { stage: raw.stage } };
 }
 
-export const VALIDATORS = { extract_posting: validateExtraction, build_evidence: validateEvidence, lookup_company_recall: validateRecall };
+export function validateTailoring(raw) {
+  const errors = [];
+  if (!isObj(raw)) return { ok: false, errors: ['tailoring: must be an object'], value: null };
+  noExtra(errors, '', raw, ['summary', 'summary_quotes', 'lines']);
+  const summary = str(errors, 'summary', raw.summary, 300, { optional: true });
+  const summaryQuotes = [];
+  if (raw.summary_quotes !== undefined) {
+    if (!Array.isArray(raw.summary_quotes) || raw.summary_quotes.length > 3 || raw.summary_quotes.some((q) => typeof q !== 'string')) errors.push('summary_quotes: must be an array of up to 3 strings');
+    else summaryQuotes.push(...raw.summary_quotes.map((q) => sanitizeText(q, 300)));
+  }
+  const lines = [];
+  if (!Array.isArray(raw.lines) || raw.lines.length > 8) errors.push('lines: must be an array of up to 8 items');
+  else {
+    raw.lines.forEach((l, i) => {
+      if (!isObj(l)) {
+        errors.push(`lines[${i}]: must be an object`);
+        return;
+      }
+      noExtra(errors, `lines[${i}].`, l, ['resume_quote', 'keywords']);
+      const keywords = [];
+      if (l.keywords !== undefined) {
+        if (!Array.isArray(l.keywords) || l.keywords.length > 5 || l.keywords.some((k) => typeof k !== 'string')) errors.push(`lines[${i}].keywords: must be an array of up to 5 strings`);
+        else keywords.push(...l.keywords.map((k) => sanitizeText(k, 40)));
+      }
+      lines.push({ resume_quote: str(errors, `lines[${i}].resume_quote`, l.resume_quote, 300), keywords });
+    });
+  }
+  return { ok: errors.length === 0, errors, value: errors.length ? null : { summary, summary_quotes: summaryQuotes, lines } };
+}
+export const VALIDATORS = { extract_posting: validateExtraction, build_evidence: validateEvidence, lookup_company_recall: validateRecall, tailor_resume: validateTailoring };

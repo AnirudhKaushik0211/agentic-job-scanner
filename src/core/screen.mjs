@@ -2,6 +2,7 @@
 // and one agent run with the web budgets. Pure apart from the injected ports.
 import { validate } from './criteria.mjs';
 import { createEnv, runPosting, CAPS } from './agent.mjs';
+import { detectPosting } from './detect.mjs';
 export const LIMITS = Object.freeze({
   bodyBytes: 60000,
   textMin: 80, textMax: 20000, companyMax: 120, titleMax: 200, urlMax: 500, locationMax: 120, payTextMax: 200,
@@ -32,8 +33,8 @@ export function validateScreenInput(body) {
   else {
     for (const k of Object.keys(p)) if (!['company', 'title', 'text', 'url', 'location', 'payText', 'fundingStage'].includes(k)) fields.push(`posting.${k}`);
     posting = {
-      company: str(fields, p, 'company', 1, LIMITS.companyMax, true),
-      title: str(fields, p, 'title', 1, LIMITS.titleMax, true),
+      company: str(fields, p, 'company', 1, LIMITS.companyMax, false),
+      title: str(fields, p, 'title', 1, LIMITS.titleMax, false),
       text: str(fields, p, 'text', LIMITS.textMin, LIMITS.textMax, true),
       url: str(fields, p, 'url', 1, LIMITS.urlMax, false),
       location: str(fields, p, 'location', 1, LIMITS.locationMax, false),
@@ -61,12 +62,24 @@ export function validateScreenInput(body) {
 export async function screenPosting({ posting, resume, criteria, seen = [], ports: givenPorts, mode = 'mock', model = 'mock', deadlineMs = null, signal }) {
   const ports = { ...givenPorts };
   if (!ports.rand) delete ports.rand; // let createEnv supply the default
-  const env = createEnv({ criteria, resumeText: resume, seenLines: seen.map((text, i) => ({ file: 'seen', n: i + 1, text })).filter((l) => l.text.trim()), companies: [], ports, caps: CAPS.web, allowLookup: false, mode, model, deadlineMs, signal });
-  const r = await runPosting({ posting, env });
+  const env = createEnv({ criteria, resumeText: resume, seenLines: seen.map((text, i) => ({ file: 'seen', n: i + 1, text })).filter((l) => l.text.trim()), companies: [], ports, caps: CAPS.web, allowLookup: false, mode, model, deadlineMs, signal, tailor: true });
+  // Priority: your value > model value > regex guess > fallback. Fallbacks are used for the run only, never reported as detected.
+  const det = detectPosting(posting.text);
+  const firstLine = String(posting.text || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
+  const merged = { ...posting };
+  for (const k of ['url', 'location', 'payText', 'fundingStage']) if (!merged[k] && det[k]) merged[k] = det[k];
+  merged.autoCompany = !posting.company;
+  merged.autoTitle = !posting.title;
+  merged.company = posting.company || det.company || 'Unknown company';
+  merged.title = posting.title || det.title || firstLine.slice(0, LIMITS.titleMax);
+  const r = await runPosting({ posting: merged, env });
+  const dm = r.detectedModel || {};
+  const pick = (k) => posting[k] || dm[k] || det[k] || '';
+  const detected = { company: pick('company'), title: pick('title'), location: pick('location'), payText: posting.payText || det.payText, url: posting.url || det.url, fundingStage: posting.fundingStage || det.fundingStage };
   return {
     result: {
       verdict: r.verdict, rule: r.rule, reasons: r.reasons, fitPct: r.fitPct, evidence: r.evidence, rationale: r.rationale,
-      gaps: r.gaps, degraded: r.degraded, warnings: r.warnings, facts: r.facts, jdMd: r.jdMd,
+      gaps: r.gaps, degraded: r.degraded, warnings: r.warnings, facts: r.facts, jdMd: r.jdMd, tailoring: r.tailoring, detected,
     },
     trail: r.trail,
     llmDisabled: env.run.llmDisabled,

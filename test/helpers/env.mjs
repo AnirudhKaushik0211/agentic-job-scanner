@@ -23,9 +23,9 @@ export const criteriaWith = (over = {}) => {
   return r.value;
 };
 
-export function makeEnv({ criteria = criteriaWith(), llm = mock, ports = {}, seenLines = [], companies = [], caps = CAPS.cli, allowLookup = false, mode = 'mock', resume = resumeText, deadlineMs = null } = {}) {
+export function makeEnv({ criteria = criteriaWith(), llm = mock, ports = {}, seenLines = [], companies = [], caps = CAPS.cli, allowLookup = false, mode = 'mock', resume = resumeText, deadlineMs = null, tailor = false } = {}) {
   return createEnv({
-    criteria, resumeText: resume, seenLines, companies, caps, allowLookup, mode, model: llm === mock ? 'mock' : 'test-model', deadlineMs,
+    criteria, resumeText: resume, seenLines, companies, caps, allowLookup, mode, model: llm === mock ? 'mock' : 'test-model', deadlineMs, tailor,
     ports: { llm, mock, scoreFit, lib, clock: fixedClock(), rand: () => 'abcd', ...ports },
   });
 }
