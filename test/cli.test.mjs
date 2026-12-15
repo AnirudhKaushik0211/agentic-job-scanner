@@ -29,7 +29,7 @@ test('dry-run over the samples exits 0, writes REPORT.md, trail JSON, and jd.md 
     const runDir = join(d, 'runs', '2026-01-15');
     const files = readdirSync(runDir);
     assert.ok(files.includes('REPORT.md'));
-    assert.equal(files.filter((f) => f.endsWith('.trail.json')).length, 9);
+    assert.equal(files.filter((f) => f.endsWith('.trail.json')).length, 10);
     const folders = readdirSync(join(d, 'out', 'tasks')).sort();
     const verdicts = Object.fromEntries(files.filter((f) => f.endsWith('.trail.json')).map((f) => { const t = JSON.parse(readFileSync(join(runDir, f), 'utf8')); return [t.posting.company, t.verdict]; }));
     const expectedFolders = samplePostings.filter((p) => ['Apply', 'Stretch'].includes(verdicts[p.company])).map((p) => `agent-${p.company.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`).sort();
@@ -39,7 +39,7 @@ test('dry-run over the samples exits 0, writes REPORT.md, trail JSON, and jd.md 
     checkGolden('samples/expected/verdicts.json', verdicts, assert);
     const report = readFileSync(join(runDir, 'REPORT.md'), 'utf8');
     assert.match(report, /conflict guardrail is OFF/);
-    assert.match(report, /Postings examined \| 9/);
+    assert.match(report, /Postings examined \| 10/);
   } finally { rm(d); }
 });
 
@@ -139,7 +139,7 @@ test('--max-postings truncates and the report states the unexamined count', asyn
     assert.equal(r.code, 0);
     const report = readFileSync(join(d, 'runs', '2026-01-15', 'REPORT.md'), 'utf8');
     assert.match(report, /Postings examined \| 4/);
-    assert.match(report, /Not examined \(cut by --max-postings\) \| 5/);
+    assert.match(report, /Not examined \(cut by --max-postings\) \| 6/);
   } finally { rm(d); }
 });
 

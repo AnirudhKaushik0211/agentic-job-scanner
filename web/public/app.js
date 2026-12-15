@@ -57,6 +57,7 @@ export async function screenOnServer(form, { fetchImpl = globalThis.fetch } = {}
   return { ok: false, status: res.status, code: (data && data.error) || 'ERROR', fields: (data && data.fields) || [] };
 }
 const DETECTED = ['company', 'title', 'url', 'location', 'payText', 'fundingStage'];
+const FUNDING_LABELS = { user: 'set by you', 'jd-text': 'from JD text', public: 'public source: Wikidata', model: 'model recall, unverified', unknown: 'unknown' };
 const lines = (s) => String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 // get(id) returns the field's string value (or boolean for checkboxes).
@@ -138,7 +139,7 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   const banner = (text) => { $('banner').textContent = text; $('banner').hidden = !text; };
   const form = () => {
     const posting = { text: $('jd').value };
-    for (const key of DETECTED) if ($(key).value.trim()) posting[key] = $(key).value;
+    for (const key of DETECTED) if ($(key).value.trim() && (key !== 'fundingStage' || touched.has(key))) posting[key] = $(key).value;
     return { posting, resume: $('resume').value, criteria: readCriteria(get), seen: lines($('seen').value) };
   };
   if (defaults) fillCriteria(set, defaults);
@@ -148,9 +149,25 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
     for (const k of DETECTED) $(k).value = vals[k];
     $('detected').hidden = !DETECTED.some((k) => String(vals[k] || '').trim());
   };
-  const applyDetected = (det) => showDetected(mergeDetected(current(), det, touched));
-  for (const k of DETECTED) $(k).addEventListener('input', () => { touched.add(k); });
-  $('jd').addEventListener('input', () => applyDetected(detectPosting($('jd').value)));
+  const setFundingSource = (key) => { $('fundingSource').textContent = FUNDING_LABELS[key] || FUNDING_LABELS.unknown; };
+  // A detected or recalled stage pre-fills the select but is never sent unless the visitor touched it.
+  const applyFunding = (stage, source, basis) => {
+    if (touched.has('fundingStage')) return;
+    $('fundingStage').value = stage || '';
+    $('fundingStage').title = basis || '';
+    setFundingSource(stage ? source : 'unknown');
+  };
+  const applyDetected = (det, source, basis) => {
+    applyFunding(det.fundingStage, source, basis);
+    showDetected(mergeDetected(current(), det, touched));
+  };
+  for (const k of DETECTED) {
+    $(k).addEventListener('input', () => {
+      touched.add(k);
+      if (k === 'fundingStage') { setFundingSource('user'); $(k).title = ''; }
+    });
+  }
+  $('jd').addEventListener('input', () => applyDetected(detectPosting($('jd').value), 'jd-text', ''));
   let sampleIdx = 0;
   $('try-sample').addEventListener('click', () => {
     if (!samples || !samples.postings.length) return;
@@ -159,7 +176,10 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
     touched.clear();
     $('jd').value = p.text;
     $('resume').value = samples.resume;
-    showDetected(Object.fromEntries(DETECTED.map((k) => [k, p[k] || ''])));
+    const stage = p.fundingStage || detectPosting(p.text).fundingStage || '';
+    showDetected({ ...Object.fromEntries(DETECTED.map((k) => [k, p[k] || ''])), fundingStage: stage });
+    $('fundingStage').title = '';
+    if (p.fundingStage) { touched.add('fundingStage'); setFundingSource('user'); } else setFundingSource(stage ? 'jd-text' : 'unknown');
   });
   const store = storage;
   if (store) {
@@ -196,7 +216,7 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
     if (!r.ok) { banner(messageFor(r)); return; }
     banner(r.meta.mode === 'mock-fallback' ? 'Served by the mock provider (limit reached, key unavailable or provider error). Verdicts use the deterministic rules only.' : '');
     renderResult(doc, r);
-    if (r.result.detected) applyDetected(r.result.detected);
+    if (r.result.detected) applyDetected(r.result.detected, r.result.detected.fundingSource, r.result.detected.fundingBasis);
     lastJd = r.result.jdMd || '';
     $('download').hidden = !lastJd;
   });

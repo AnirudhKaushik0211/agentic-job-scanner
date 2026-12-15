@@ -10,6 +10,9 @@ const COMPANY_WORDS = /company|corporation|business|enterprise|firm|conglomerate
 const USER_AGENT = 'agentic-job-scanner/0.1 (+https://github.com/AnirudhKaushik0211/agentic-job-scanner)';
 const EMPLOYEE_THRESHOLD = 10000;
 const norm = (s) => String(s || '').normalize('NFKC');
+// A Wikidata label often carries the legal form ("Infosys limited"), a posting rarely does; compare without it.
+const LEGAL_FORM = /[\s,]+(?:limited|ltd\.?|inc\.?|incorporated|corporation|corp\.?|plc|llc|co\.?|company|pvt\.?(?:\s+ltd\.?)?|private\s+limited)\s*$/i;
+const sameName = (label, name) => norm(label).toLowerCase().replace(LEGAL_FORM, '') === norm(name).toLowerCase().replace(LEGAL_FORM, '');
 // Throws unless the URL is exactly https://www.wikidata.org/w/api.php with no credentials and no port.
 export function assertAllowed(urlString) {
   const u = new URL(urlString);
@@ -85,7 +88,7 @@ export function createPublicLookup({ fetchImpl, timeoutMs = 3000, maxBytes = 150
       };
       const found = await call(searchUrl(name));
       const results = found && Array.isArray(found.search) ? found.search : [];
-      const match = results.find((r) => r && typeof r.id === 'string' && QID.test(r.id) && norm(r.label).toLowerCase() === norm(name).toLowerCase() && COMPANY_WORDS.test(String(r.description || '')));
+      const match = results.find((r) => r && typeof r.id === 'string' && QID.test(r.id) && sameName(r.label, name) && COMPANY_WORDS.test(String(r.description || '')));
       if (!match) {
         remember(key, { outcome: 'not_found', stage: null });
         return done('not_found');

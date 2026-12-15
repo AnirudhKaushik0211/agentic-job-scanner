@@ -113,7 +113,7 @@ node scripts/build-web.mjs
 node web/dev-server.mjs
 ```
 
-Flow: paste a job description, paste (or load) your base resume, press **Screen this posting**. **Try a sample** fills both boxes from the fictional samples. Company, title, location, pay, URL and funding stage are read from the pasted text and shown under **Detected details**, where you can edit them; fields you edit are not overwritten. **Customize criteria** (closed by default, includes the Already seen list) holds the screening rules. The result adds **Tailored resume suggestions** for Apply and Stretch verdicts.
+Flow: paste a job description, paste (or load) your base resume, press **Screen this posting**. **Try a sample** fills both boxes from the fictional samples. Company, title, location, pay, URL and funding stage are read from the pasted text and shown under **Detected details**, where you can edit them; fields you edit are not overwritten. The **Funding stage** select shows where its value came from: `from JD text`, `public source: Wikidata`, `model recall, unverified`, `set by you` or `unknown`. It is sent with the request only after you change it (or when a sample carries its own stage), so a model guess is never treated as your input. **Customize criteria** (closed by default, includes the Already seen list) holds the screening rules. The result adds **Tailored resume suggestions** for Apply and Stretch verdicts.
 
 Resume storage: **Remember my resume in this browser** is unticked by default and nothing is stored until you tick it. The text is then kept in this browser's `localStorage` (keys `ajs.resume.v1`, `ajs.remember.v1`) and never leaves it except in the screening request you start. **Clear saved resume** removes it. Untick the box to delete it as well.
 
@@ -146,23 +146,36 @@ Privacy notice shown on the page before first use:
 | # | Invariant | Where it is enforced |
 |---|---|---|
 | I1 | No model output can raise a verdict above what regex facts, config data and deterministic evidence give | `policy.mjs` (model values only tighten), verify check 4 |
-| I2 | The only side effects are local writes (CLI), calls to the job-board hosts, Gemini and the rate-limit store | Tool registry effect list, hygiene script |
+| I2 | The only side effects are local writes (CLI), calls to the job-board hosts, Gemini, the rate-limit store and the fixed Wikidata templates | Tool registry effect list, hygiene script |
 | I3 | Every model output is schema-validated before use | `llm/provider.mjs` |
 | I4 | Every resume claim shown has a verbatim resume quote | verify check 2 |
 | I5 | No `jd.md` for Skip or error, never outside the output root, never overwritten | `adapters/jd-writer.mjs` |
 | I6 | Keys and pasted, resume and posting text never reach logs, trails or errors | `trail.mjs` whitelist, handler log whitelist |
 | I7 | Personal data lives only in gitignored `config/` | `.gitignore`, `scripts/check-hygiene.mjs` |
 
-There is no apply, message, email or push capability anywhere in the code. In the web demo there is no server-side URL fetching (no SSRF surface), the function sends no CORS headers, `vercel.json` sets a strict CSP, and the page renders with `textContent` only. Posting and resume text are wrapped in per-request random delimiters and declared untrusted in the prompt. Prompt injection can at worst skew the rationale text, which verification bounds.
+There is no apply, message, email or push capability anywhere in the code. In the web demo the server never fetches a posting URL; its only outbound targets are Gemini, the rate-limit store and the two fixed Wikidata templates, so user text cannot choose a host or path. The function sends no CORS headers, `vercel.json` sets a strict CSP, and the page renders with `textContent` only. Posting and resume text are wrapped in per-request random delimiters and declared untrusted in the prompt. Prompt injection can at worst skew the rationale text, which verification bounds.
 
 Data sent to Google: in live CLI runs and web modes (a) and (b), posting text, resume text and criteria go to the Gemini API. Free-tier terms may allow Google to retain and use them. Mock mode sends nothing.
+
+Data sent to Wikidata: in live CLI runs and web mode (b), when funding is not already known from config, your input or the JD text, the detected company name (and nothing else) is sent to `www.wikidata.org` through two fixed API templates. The web function does this only after the rate limiter allowed the request. Redirects are refused, and there is a 3 s timeout, a 1.5 MB cap and at most 2 requests. `posting.url` is never fetched.
+
+Funding sources by mode (details in `docs/DESIGN.md` section 22):
+
+| Mode | JD text | Model recall (unverified) | Wikidata | Your field |
+|---|---|---|---|---|
+| (a) own key, browser | yes | yes | no (CSP unchanged) | yes |
+| (b) server | yes | yes | yes | yes |
+| (c) mock | yes | no | no | yes |
+| CLI live | yes | yes | yes | yes |
+| CLI `--dry-run` | yes | no | no | yes |
 
 ## Limitations
 
 - The fit engine is conservative. It credits only keywords that appear in the resume, and a candidate without the target title tops out near 65 on its 0-100 scale. The shipped thresholds are `applyMinFit` 55 and `stretchMinFit` 30, calibrated on the fictional samples. Recalibrate on your own resume.
 - Years, level, pay and title are regex checks. Pay parsing is an exact port of an older scanner and keeps its quirks: a single `Rs 1.2 Cr` or `Rs 150k` value is not parsed, and `Rs 1.2 lakh per month` reads as 120,000 annual. Model-supplied pay can only tighten a verdict.
 - `requiresPmTitle` and `pmYears` (default 0, `skipOverBy` 1) skip any posting whose years sentence mentions product. Tune `hasPmTitle`, `pmYears` and `skipOverBy` in criteria.
-- Funding recall from the model is marked unverified and can only cap a verdict at Stretch. Verified funding comes from `companies.json` or the posting input.
+- Funding recall from the model is marked unverified: it never Skips and never lifts a verdict above Stretch. Verified funding comes from `companies.json`, your input, the JD text or Wikidata.
+- Venture stage (seed, Series A-D) for startups is not available from keyless public sources. Wikidata only tells listed or large (10,000+ employees) companies apart; for a startup the stage must be in the JD text or set by you. A JD-text claim is only as trustworthy as the posting.
 - Companies without a supported job board are only listed, not scanned. `--max-postings` truncates in file order, and the report states how many postings were not examined.
 - Not verified against live services: the Gemini model id (`gemini-3.5-flash-lite`, owner-supplied) and request field names, Gemini free-tier quotas and data-use terms, browser CORS for the `x-goog-api-key` header (mode (a) must be removed if the browser blocks it), Vercel limits and headers (`maxDuration` 60, header behaviour, `x-real-ip`), and the Upstash REST pipeline and free limits. Tests use a stubbed `fetch` and mock mode only.
 - The web demo shares a daily global cap. A determined visitor can exhaust it, which degrades the shared mode to mock for the day. The `Origin` check does not stop non-browser clients, so the rate limits are the real control.

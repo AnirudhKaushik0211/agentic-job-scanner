@@ -86,5 +86,14 @@
     "payText": "INR 24 LPA",
     "fundingStage": "established",
     "text": "About the role\nWoodgrove Systems builds tools for an online marketplace and is hiring for a team in the city office.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 5+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
+  },
+  {
+    "company": "Bluebird Logistics",
+    "title": "Associate Product Manager",
+    "url": "https://example.com/jobs/bluebird-apm",
+    "location": "Springfield",
+    "id": "BB-5001",
+    "payText": "INR 21 LPA",
+    "text": "About the role\nBluebird Logistics builds tools for an online marketplace and is hiring for a team in the city office.\nBluebird Logistics is a Series C funded company.\n\nResponsibilities\n- Own the product roadmap and backlog for vendor onboarding.\n- Run A/B testing on listing flows and track KPIs.\n- Write PRDs and user stories and work with engineering and stakeholders.\n- Use SQL and Python for data analysis.\n\nRequirements\n- 2+ years of experience in analytics or operations.\n- Strong prioritization and communication skills.\n- Comfortable working in an agile team with Jira.\n"
   }
 ]

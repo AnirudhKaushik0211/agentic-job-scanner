@@ -35,6 +35,7 @@
       <select id="fundingStage">
         <option value="">(unknown)</option><option>seed</option><option>a</option><option>b</option><option>c</option><option>d-plus</option><option>listed</option><option>established</option>
       </select>
+      <span id="fundingSource" class="note">unknown</span>
     </label>
   </section>
 
@@ -69,6 +70,7 @@
     <section id="privacy" aria-labelledby="privacy-h">
       <h2 id="privacy-h">Privacy notice</h2>
       <p id="privacy-text">In modes (a) and (b), the job text, resume text and criteria you paste are sent to Google's Gemini API to produce the screening. We do not store or log them. Google's free-tier terms may let Google retain and use submitted content. Do not paste anything you are not willing to send to Google. Mode (c) sends nothing.</p>
+      <p class="note" id="privacy-lookup">In mode (b), the company name detected in your job text is also sent to Wikidata (www.wikidata.org) to check whether the company is listed or large. Nothing else is sent there.</p>
       <label><input type="checkbox" id="ack"> I have read this notice</label>
     </section>
 

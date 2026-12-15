@@ -234,5 +234,32 @@
       "hr_tech",
       "communication"
     ]
+  },
+  {
+    "company": "Bluebird Logistics",
+    "fitPct": 65,
+    "level": "ok",
+    "direction": "target",
+    "matched": [
+      "logistics",
+      "marketplace",
+      "roadmap",
+      "backlog",
+      "experimentation",
+      "metrics",
+      "prd",
+      "acceptance_criteria",
+      "stakeholder_mgmt",
+      "sql",
+      "python",
+      "data_analysis",
+      "prioritization",
+      "agile",
+      "jira"
+    ],
+    "unsupported": [
+      "hr_tech",
+      "communication"
+    ]
   }
 ]

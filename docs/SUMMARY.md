@@ -20,6 +20,28 @@ Agent capabilities:
 - **Budget**: web at most 5 model calls per posting, CLI 5 (6 with `--tailor`).
 
 Untested live: Gemini tailoring (GEMINI_API_KEY was set but provider.acknowledgeDataSharing is false in the local config, so no data was sent), the page in a real browser (checked with the DOM stub test and the dev server asset check only), Gemini tailoring in modes (a) and (b), Vercel and Upstash. See the verification section for the CLI and handler runs.
+## Funding-stage detection (funding-detect)
+What changed:
+- The funding gate now resolves the stage from config, your input (`user`), the JD text (`jd-text`), a Wikidata lookup (`public`) or model recall (`model`, unverified), in that order. The JD-text detector is `src/core/funding.mjs` and runs in every mode, including the CLI dry-run. Model recall rides on the existing `extract_posting` call, so there is no extra model request. Unverified recall never Skips and never lifts Stretch to Apply.
+- New `lookup_public` tool and `src/adapters/public-lookup.mjs`: two fixed Wikidata templates, no redirects, 3 s, 1.5 MB, at most 2 requests, in-memory cache. It runs in CLI live mode and in web mode (b) after the rate limiter allowed the request. `posting.url` is never fetched. `MAX_STEPS` is 16.
+- Page: the Funding stage select shows a source label and is sent only after you change it. The privacy section has a new Wikidata line; the verbatim notice and the CSP are unchanged.
+- Samples: Bluebird Logistics is the 10th web sample. It has no stage field; its JD says "Series C funded", and it screens as Apply from the JD text alone. Without that sentence it is Stretch. The other nine golden verdicts are unchanged.
+
+| Mode | JD text | Model recall | Wikidata | Your field |
+|---|---|---|---|---|
+| (a) own key, browser | yes | yes | no | yes |
+| (b) server | yes | yes | yes | yes |
+| (c) mock | yes | no | no | yes |
+| CLI live | yes | yes | yes | yes |
+| CLI dry-run | yes | no | no | yes |
+
+Results (run on this machine):
+- Offline handler calls with stubs: Bluebird text only gives Apply (`c`, jd-text); a JD with `NYSE: ACME` gives Apply (`listed`, jd-text); Infosys with stubbed Wikidata claims gives Apply (`established`, public); an unknown startup with an empty search gives Stretch (`unknown`). `node web/dev-server.mjs` POST of Bluebird returned 200, Apply, `mock-fallback`, source jd-text.
+- Real Wikidata (adapter with the real `fetch`): Infosys found, `established`, 2 requests (2.6 KB search, 61 KB entity). Meesho `not_found`, 1 request (no item labelled Meesho with a company description). Also tried: Tata Consultancy Services found `established`; Zerodha and Flipkart found with no stage. The first real Infosys run returned `found` with no stage, because the Wikidata label is "Infosys limited"; the adapter now ignores a trailing legal form when matching, with a trimmed fixture test. Property ids P414, P249, P31=Q891723 and P1128 matched the real response.
+- Live CLI (Gemini, one case, temp directory with its own config, the repo's `config/` untouched): the Bluebird posting renamed to Infosys with the stage sentence removed. `extract_posting` recall was `listed` (unverified), `lookup_public` found `established` with 2 requests, verdict **Apply** (rule 10), verify consistent. The first attempt showed a bug: the CLI passed an undefined `fetchImpl` to the lookup outside tests, so the lookup errored and the verdict was Stretch. Fixed in `src/cli/main.mjs` (defaults to the global `fetch`).
+- Keyless venture-stage sources: Wikidata data is CC0 (licensing page read) but holds no usable funding-round stage for the startups tried. OpenCorporates' API reference says an API key is required (free only for share-alike open-data use, 50 requests a day by default). Crunchbase and SEC EDGAR pages returned HTTP 403 to the fetch tool: not verified.
+
+Limitations: venture stage for startups is not available from keyless public sources, so it comes only from the JD text, your input or unverified model recall. A JD-text claim is as trustworthy as the posting. Wikipedia was dropped (a third request with prose only). The browser modes never call Wikidata.
 
 ## How to run
 
@@ -90,3 +112,7 @@ No `jd.md` was written for the two Skips, which is the intended behavior.
 1. **Repo name**: keep `agentic-job-scanner` or pick another name.
 2. **LinkedIn paste-in input**: add a source that accepts pasted LinkedIn JD text, alongside ATS scraping. The fit-checker already detects LinkedIn auth walls, so the realistic option is paste-in, not scraping.
 3. **Publish or not**: the repo is local only. Nothing has been pushed and the web demo is not deployed. Publishing would make it public, while the original job scanner is private. The private scanner code is not in this repo; it is loaded from `scanner.dir` at runtime.
+4. **Keyed or paid funding source**: add one later (for example OpenCorporates or Crunchbase with a key) to get venture stage for startups, or keep keyless sources only.
+5. **Bootstrapped and YC-backed**: today they are hints with no stage. Map them to `seed`? Under `minFundingStage: c` that would Skip them.
+6. **Default `minFundingStage`**: keep `c` or change to `any`.
+7. **Tenth sample**: keep Bluebird in the web sample list, or drop it so the page keeps 9 samples.

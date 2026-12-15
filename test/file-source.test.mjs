@@ -13,7 +13,7 @@ const entry = (over = {}) => ({ company: 'A', title: 'Associate Product Manager'
 test('committed samples load: JSON array and md directory', () => {
   const a = loadFilePostings(join(ROOT, 'samples', 'postings.json'));
   assert.equal(a.rejects.length, 0);
-  assert.equal(a.postings.length, 9);
+  assert.equal(a.postings.length, 10);
   const b = loadFilePostings(join(ROOT, 'samples', 'postings'));
   assert.equal(b.rejects.length, 0);
   assert.equal(b.postings.length, 2);

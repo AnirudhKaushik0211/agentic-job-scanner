@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { logSafe, readBodyLimited, clientIp } from '../web/handler.mjs';
 import { createGeminiProvider } from '../src/core/llm/gemini.mjs';
 import { createPublicLookup } from '../src/adapters/public-lookup.mjs';
-import { makeHandler, goodBody, req, webPosting, ORIGIN, SENTINEL_KEY, resumeText } from './helpers/web.mjs';
+import { makeHandler, goodBody, req, webPosting, ORIGIN, SENTINEL_KEY, resumeText, samplePostings } from './helpers/web.mjs';
 const parse = (r) => JSON.parse(r.body);
 test('200 in live mode returns result, trail and meta; no CORS header, no store', async () => {
   const { handle } = makeHandler();
@@ -268,4 +268,16 @@ test('public lookup: the provider-failure mock re-run still uses the counted loo
   const b = parse(await handle(req(goodBody({ posting: noStage() }))));
   assert.equal(b.meta.mode, 'mock-fallback');
   assert.equal(stub.calls.length, 1);
+});
+test('handler mock-fallback: Bluebird JD text alone (no company, no stage) is Apply with source jd-text; without the sentence it is Stretch', async () => {
+  const { handle } = makeHandler({ limiter: null });
+  const text = samplePostings[9].text;
+  const a = parse(await handle(req({ posting: { text, title: 'Associate Product Manager', payText: 'INR 21 LPA' }, resume: resumeText, criteria: {} })));
+  assert.equal(a.meta.mode, 'mock-fallback');
+  assert.equal(a.result.verdict, 'Apply');
+  assert.equal(a.result.detected.fundingStage, 'c');
+  assert.equal(a.result.detected.fundingSource, 'jd-text');
+  const b = parse(await handle(req({ posting: { text: text.replace('\nBluebird Logistics is a Series C funded company.', ''), title: 'Associate Product Manager', payText: 'INR 21 LPA' }, resume: resumeText, criteria: {} })));
+  assert.equal(b.result.verdict, 'Stretch');
+  assert.equal(b.result.detected.fundingSource, 'unknown');
 });

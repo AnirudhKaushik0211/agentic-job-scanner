@@ -199,3 +199,88 @@ test('criteria form round-trips the defaults', () => {
   const back = readCriteria((id) => vals[id]);
   for (const k of Object.keys(back)) assert.deepEqual(back[k], defaults[k], k);
 });
+
+// ---- funding-stage select and the Bluebird sample (stage only in the JD text) ----
+const bluebird = () => samplePostings[9];
+const withoutStage = (t) => t.replace('\nBluebird Logistics is a Series C funded company.', '');
+test('Bluebird is the 10th web sample and has no fundingStage field of its own', () => {
+  const s = samplesJson();
+  assert.equal(s.postings.length, 10);
+  assert.equal(s.postings[9].company, 'Bluebird Logistics');
+  assert.equal('fundingStage' in s.postings[9], false);
+  assert.ok(s.postings[9].text.includes('Series C'));
+});
+test('browser mock mode: Bluebird JD text alone gives Apply from the JD stage; without the sentence it is Stretch', async () => {
+  const run = (text) => screenInBrowser({ posting: { text, title: bluebird().title, payText: bluebird().payText }, resume: resumeText, criteria: defaults, seen: [] }, { mode: 'mock' });
+  const withStage = await run(bluebird().text);
+  assert.equal(withStage.ok, true);
+  assert.equal(withStage.result.verdict, 'Apply');
+  assert.equal(withStage.result.detected.fundingStage, 'c');
+  assert.equal(withStage.result.detected.fundingSource, 'jd-text');
+  const removed = await run(withoutStage(bluebird().text));
+  assert.equal(removed.result.verdict, 'Stretch');
+  assert.equal(removed.result.detected.fundingStage, '');
+  assert.equal(removed.result.detected.fundingSource, 'unknown');
+  assert.equal(removed.result.facts.funding.source, 'none');
+});
+test('DOM: a pasted Series C JD pre-fills the select with the label from JD text, and clearing the stage resets it', () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  doc.els.get('jd').value = bluebird().text;
+  doc.els.get('jd').handlers.input();
+  assert.equal(doc.els.get('fundingStage').value, 'c');
+  assert.equal(doc.els.get('fundingSource').textContent, 'from JD text');
+  doc.els.get('jd').value = withoutStage(bluebird().text);
+  doc.els.get('jd').handlers.input();
+  assert.equal(doc.els.get('fundingStage').value, '');
+  assert.equal(doc.els.get('fundingSource').textContent, 'unknown');
+});
+test('DOM mode (b): the select is sent only after the visitor touched it; a model recall pre-fills but is not sent', async () => {
+  const doc = fakeDom();
+  doc.querySelector = () => ({ value: 'server' });
+  const text = withoutStage(bluebird().text);
+  const base = await screenInBrowser({ posting: { text }, resume: resumeText, criteria: defaults, seen: [] }, { mode: 'mock' });
+  const result = { ...base.result, detected: { ...base.result.detected, fundingStage: 'listed', fundingSource: 'model', fundingBasis: 'high confidence: recalled' } };
+  const bodies = [];
+  const fetchImpl = async (_u, init) => { bodies.push(JSON.parse(init.body)); return { status: 200, json: async () => ({ result, trail: base.trail, meta: { mode: 'live', degraded: false, remainingToday: 3 } }) }; };
+  init(doc, { samples: samplesJson(), defaults, fetchImpl });
+  doc.els.get('jd').value = text;
+  doc.els.get('resume').value = resumeText;
+  doc.els.get('jd').handlers.input();
+  await doc.els.get('run').click();
+  assert.equal('fundingStage' in bodies[0].posting, false);
+  assert.equal(doc.els.get('fundingStage').value, 'listed');
+  assert.equal(doc.els.get('fundingSource').textContent, 'model recall, unverified');
+  assert.equal(doc.els.get('fundingStage').title, 'high confidence: recalled');
+  await doc.els.get('run').click();
+  assert.equal('fundingStage' in bodies[1].posting, false, 'a recalled value is not sent on the next run');
+  doc.els.get('fundingStage').value = 'b';
+  doc.els.get('fundingStage').handlers.input();
+  assert.equal(doc.els.get('fundingSource').textContent, 'set by you');
+  await doc.els.get('run').click();
+  assert.equal(bodies[2].posting.fundingStage, 'b');
+});
+test('DOM: Try a sample cycles through 10 samples; Bluebird shows c from JD text and runs to Apply, the others are set by you', async () => {
+  const doc = fakeDom();
+  const samples = samplesJson();
+  init(doc, { samples, defaults });
+  for (let i = 0; i < 9; i++) {
+    doc.els.get('try-sample').handlers.click();
+    assert.equal(doc.els.get('fundingStage').value, samples.postings[i].fundingStage);
+    assert.equal(doc.els.get('fundingSource').textContent, 'set by you');
+  }
+  doc.els.get('try-sample').handlers.click();
+  assert.equal(doc.els.get('company').value, 'Bluebird Logistics');
+  assert.equal(doc.els.get('fundingStage').value, 'c');
+  assert.equal(doc.els.get('fundingSource').textContent, 'from JD text');
+  await doc.els.get('run').click();
+  assert.ok(doc.els.get('verdict').textContent.startsWith('Apply'));
+  doc.els.get('try-sample').handlers.click();
+  assert.equal(doc.els.get('company').value, samples.postings[0].company);
+});
+test('page markup: funding source label and the Wikidata privacy line sit beside the unchanged notice', () => {
+  assert.match(html, /<span id="fundingSource" class="note">unknown<\/span>/);
+  const priv = /<section id="privacy"[\s\S]*?<\/section>/.exec(html)[0];
+  assert.ok(priv.indexOf('id="privacy-text"') < priv.indexOf('id="privacy-lookup"'));
+  assert.ok(priv.includes('www.wikidata.org'));
+});

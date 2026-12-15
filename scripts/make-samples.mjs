@@ -36,6 +36,7 @@ const postings = [
   { company: 'Wide World Importers', title: 'Associate Product Manager', url: 'https://example.com/jobs/wwi-apm', location: 'Springfield', id: 'WW-70007', payText: 'INR 18 LPA', fundingStage: 'seed', text: ABOUT('Wide World Importers') + BODY('2+ years of experience in analytics or operations.') },
   { company: 'Proseware', title: 'Product Operations Analyst', url: 'https://example.com/jobs/proseware-poa', location: 'Springfield', id: 'PW-80008', fundingStage: 'listed', text: ABOUT('Proseware') + BODY('2+ years of experience in operations or analytics.') },
   { company: 'Woodgrove Systems', title: 'Associate Product Manager', url: 'https://example.com/jobs/woodgrove-apm', location: 'Springfield', id: 'WG-90009', payText: 'INR 24 LPA', fundingStage: 'established', text: ABOUT('Woodgrove Systems') + BODY('5+ years of experience in analytics or operations.') },
+  { company: 'Bluebird Logistics', title: 'Associate Product Manager', url: 'https://example.com/jobs/bluebird-apm', location: 'Springfield', id: 'BB-5001', payText: 'INR 21 LPA', text: ABOUT('Bluebird Logistics') + '\nBluebird Logistics is a Series C funded company.' + BODY('2+ years of experience in analytics or operations.') },
 ];
 writeFileSync(join(S, 'postings.json'), JSON.stringify(postings, null, 2) + '\n');
 

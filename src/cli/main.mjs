@@ -159,7 +159,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     const jdWriter = createJdWriter({ root: outDir });
     const envObj = createEnv({
       criteria, resumeText, seenLines: seen.lines, companies,
-      ports: { llm, mock, scoreFit, lib, clock, jdWriter, refetch, ...(mode === 'live' ? { publicLookup: createPublicLookup({ fetchImpl: io.fetchImpl }) } : {}) },
+      ports: { llm, mock, scoreFit, lib, clock, jdWriter, refetch, ...(mode === 'live' ? { publicLookup: createPublicLookup({ fetchImpl: io.fetchImpl || globalThis.fetch }) } : {}) },
       caps: CAPS.cli, allowLookup: mode === 'live', mode, model, tailor: args.tailor,
     });
 

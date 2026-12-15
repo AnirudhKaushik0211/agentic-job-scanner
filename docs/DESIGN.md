@@ -300,7 +300,7 @@ Mode (a) never sends the key, or anything derived from it, to our server: `app.j
 **Security.**
 - No secret in client code or generated files; `check-hygiene.mjs` scans `web/` and `api/` for key patterns. Mode (b) key is only read inside `api/screen.mjs` from `process.env`.
 - Same-origin only: the function sends **no** `Access-Control-Allow-Origin`; cross-origin browser calls fail, and the `Origin` check rejects mismatches. This is not authentication (non-browser clients can forge `Origin`); the rate limits are the real control.
-- **No server-side URL fetching.** The function makes outbound requests only to `generativelanguage.googleapis.com` and the Upstash host from env. `posting.url` is displayed as text. There is therefore no SSRF surface.
+- **No server-side URL fetching.** The function makes outbound requests only to `generativelanguage.googleapis.com`, the Upstash host from env and, in mode (b) only, two fixed Wikidata templates on `https://www.wikidata.org/w/api.php` (`wbsearchentities`, `wbgetentities`; see section 22). `posting.url` is displayed as text and never fetched, and the company name is only ever a percent-encoded query value, so it cannot change the host or path.
 - **Prompt injection:** JD and resume text are wrapped between per-request random nonce delimiters and declared untrusted in the system prompt; the model has no tools and no verdict authority; outputs are schema-validated; quotes are verified (I1, I3, I4). The residual risk is a skewed rationale, which the verifier bounds.
 - **Output rendering:** the page uses `textContent` only (hygiene test fails on `innerHTML`, `outerHTML`, `document.write`, `eval`); links are never built from model or user text; `jd.md` download uses a `Blob` of `text/markdown`.
 - **No logging of pasted text (I6):** the function's only log call is `logSafe({mode, verdict, status, ms, code})` from a field whitelist; `console.*` elsewhere in `api/` and `web/` fails the hygiene test. Error paths pass error codes, never error objects or bodies. Vercel does not log request bodies.
@@ -440,5 +440,36 @@ Applying, messaging, any GitHub write; LLM-driven planner; server-side URL fetch
 - **CSP and limits**: `vercel.json` is unchanged (same-origin module imports and `localStorage` need no CSP change). Rate limits and `web/handler.mjs` are unchanged.
 - **Open decisions**: default `minFundingStage` is `c`, so a posting with unknown funding tops out at Stretch (change to `any`?); default mode stays mock (default the public page to mode (b)?); CLI tailoring is opt-in (make it default?); Try a sample fills funding stage from sample metadata because it cannot be regex-detected from those samples.
 
+## 22. Addendum: funding-stage detection
+The funding gate (`minFundingStage`, default `c`) used to see only `companies.json` or a value typed by the visitor, so most pasted postings topped out at Stretch. The stage now comes from four sources, resolved in code by `resolveFunding` (`src/core/policy.mjs`):
+
+| Precedence | Source (`facts.funding.source`) | Where it comes from | Verified | Gate effect |
+|---|---|---|---|---|
+| 1 | `config` | `companies.json` entry | yes | rule 6 may Skip, rule 10 may Apply |
+| 2 | `user` | CLI file field `fundingStage`, or the page select after the visitor touched it (was `input`) | yes | same |
+| 3 | `jd-text` | `detectFundingStage` (`src/core/funding.mjs`) on the posting text: Series A-H, pre-seed/seed with funding context, `NYSE`/`NASDAQ`, `EXCH: TICKER`, "listed on/traded on", "publicly traded", Fortune 100/500 as the employer, "unicorn" | yes | same |
+| 4 | `public` | Wikidata lookup, returns only `listed` or `established` | yes | same |
+| 5 | `model` | `funding_stage_recall` inside the existing `extract_posting` call (no extra request) | no | never Skips (rule 6 ignores unverified), never lifts Stretch to Apply (rule 9 cap "funding unknown or unverified"); confidence is display only |
+| 6 | `none` | nothing found | no | rule 9 cap |
+
+`noLlmDecision` keeps `jd-text` and `public` and drops `model`, so the verify consistency check holds. "bootstrapped" and "YC-backed" are recognised as hints with no stage, because mapping them to `seed` would Skip under `minFundingStage: c`.
+
+Mode matrix:
+
+| Mode | JD text | Model recall | Wikidata | User field |
+|---|---|---|---|---|
+| (a) browser key | yes | yes | no | yes |
+| (b) server | yes | yes | yes, only when the IP then global limiter allowed live mode | yes |
+| (c) mock | yes | no | no | yes |
+| CLI live | yes | yes | yes | yes (file field) |
+| CLI dry-run | yes | no | no | yes (file field) |
+
+- **CSP unchanged.** `connect-src` stays `'self'` plus `generativelanguage.googleapis.com`; the browser never calls Wikidata, so modes (a) and (c) have no public lookup.
+- **Public lookup guarantees** (`src/adapters/public-lookup.mjs`, Node only, injected `fetchImpl`): fixed host `www.wikidata.org` and path `/w/api.php`, two templates built with `URLSearchParams` (the company name is a percent-encoded query value), `assertAllowed` before every call, `redirect: 'manual'` and any 3xx is an error, 3 s timeout, 1.5 MB body cap, at most 2 requests per screening, in-memory cache (found and not-found only, 1 h, 200 entries), never throws, never logs. It runs only after the request passed the IP then global limiter (never on 429, never in mock-fallback by limit). `posting.url` is never fetched. A label match ignores a trailing legal form (`Infosys limited` matches `Infosys`), and the description must look like a company. `established` means a current Wikidata employee count of at least 10,000; `listed` means a stock exchange statement without an end date, a ticker, or "public company".
+- **Trail rule.** `lookup_public` logs only `{outcome, stage, requests, cached}` and `extract_posting` adds `recall` as an enum. The matched phrase and the model basis live only in `facts.funding` and `result.detected.fundingBasis`, never in the trail.
+- **Page.** The select shows the resolved stage with a label (`from JD text`, `public source: Wikidata`, `model recall, unverified`, `set by you`, `unknown`). It is sent as `posting.fundingStage` only after the visitor touched it, or when a sample carries its own stage, so a model guess can never become a `user` value.
+- **Wikipedia dropped.** The task named Wikidata/Wikipedia. The Wikipedia REST summary would be a third request and holds only prose, no structured field, so only Wikidata is used and the privacy line names Wikidata only.
+- **No keyless venture source.** Checked on 2026-12-15: Wikidata structured data is CC0 (licensing page read), but the real lookups returned no venture stage for Meesho (no matching item), Zerodha and Flipkart (found, no listed/established signal). OpenCorporates' API reference says "An API key is required" (free only for share-alike open-data use; 50 requests a day by default). Crunchbase and SEC EDGAR pages returned HTTP 403 to the fetch tool, so their terms are not verified here. Venture stage for startups therefore comes only from the JD text, the visitor or unverified model recall.
+- **JD trust.** A JD-text claim is as trustworthy as the JD. A hostile posting can say "NYSE" and pass the gate; the label shows `from JD text` and the visitor can override it.
 ## Open design-review findings carried into implementation (binding)
 The design loop ended after rev 3 with 0 HIGH, 6 MEDIUM, 4 NIT open. The full text with fixes is in the design-review notes kept with the task artifacts (section 'Findings'). The plan and the code MUST implement each stated fix: (1) correct fit-checker API contract (classifyKeyword(rec, resumeText), export textHasKeyword/compileTaxonomy, education shape, omit gpa); (2) port titleGate (senior/intern/non-product titles) into core/gates.mjs as a Skip rule; (3) specify and implement the scan candidate pipeline and deterministic ordering for --max-postings; (4) model-supplied pay may only tighten (Skip when below floor), never loosen; (5) rate limiter must increment the global cap only after the per-IP check passes, with a unit test; (6) trail outputs whitelisted to non-text fields, quotes only in result.evidence and jd.md, with a test; NITs per the review. Add tests for each.

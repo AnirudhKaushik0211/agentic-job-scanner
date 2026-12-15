@@ -105,7 +105,7 @@ test('requests never exceed 2 even with two exact matches', async () => {
 });
 test('only exact label matches with a company-like description count; bad ids are ignored', async () => {
   const cases = [
-    { search: [{ id: 'Q1', label: 'Acme Corp', description: 'company' }] },
+    { search: [{ id: 'Q1', label: 'Acme Studios', description: 'company' }] },
     { search: [{ id: 'Q1', label: 'Acme', description: 'film from 1999' }] },
     { search: [{ id: 'Q1/../x', label: 'Acme', description: 'company' }] },
     { search: [{ id: 'Q0', label: 'Acme', description: 'company' }] },
@@ -164,4 +164,21 @@ test('the adapter never returns a venture stage', async () => {
   const s = stub({ searchBody: search('Acme'), entityBody: entity({ P414: [stmt()], P1128: [amount('+20000')] }) });
   const r = await createPublicLookup({ fetchImpl: s.fetchImpl })('Acme');
   assert.ok(['listed', 'established', null].includes(r.stage));
+});
+
+test('real Wikidata shape (item 10): "Infosys limited" matches "Infosys", the first relevance hit wins and 3 large P1128 values give established', async () => {
+  const realSearch = { search: [
+    { id: 'Q26989', label: 'Infosys limited', description: 'Indian multinational technology company' },
+    { id: 'Q134655575', label: 'Infosys', description: 'foreign company wholesaling computers in France' },
+  ] };
+  const claims = {
+    P414: [stmt({ qualifiers: { P249: [] } }), stmt({ qualifiers: { P249: [], P580: [], P582: [] } })],
+    P1128: [amount('+193383'), amount('+200364', 'preferred'), amount('+328594')],
+  };
+  const s = stub({ searchBody: realSearch, entityBody: entity(claims, 'Q26989') });
+  const r = await createPublicLookup({ fetchImpl: s.fetchImpl })('Infosys');
+  assert.deepEqual(r, { outcome: 'found', stage: 'established', requests: 2, cached: false });
+  assert.equal(new URL(s.urls[1].url).searchParams.get('ids'), 'Q26989');
+  const other = stub({ searchBody: { search: [{ id: 'Q5', label: 'Infosys Prize', description: 'award' }] } });
+  assert.equal((await createPublicLookup({ fetchImpl: other.fetchImpl })('Infosys')).outcome, 'not_found');
 });
