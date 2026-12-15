@@ -113,7 +113,15 @@ node scripts/build-web.mjs
 node web/dev-server.mjs
 ```
 
-The page has three modes: (a) bring your own Gemini key, held in a page variable only and sent only to Google; (b) the owner's key through `/api/screen`; (c) mock, fully offline after load.
+Flow: paste a job description, paste (or load) your base resume, press **Screen this posting**. **Try a sample** fills both boxes from the fictional samples. Company, title, location, pay, URL and funding stage are read from the pasted text and shown under **Detected details**, where you can edit them; fields you edit are not overwritten. **Customize criteria** (closed by default, includes the Already seen list) holds the screening rules. The result adds **Tailored resume suggestions** for Apply and Stretch verdicts.
+
+Resume storage: **Remember my resume in this browser** is unticked by default and nothing is stored until you tick it. The text is then kept in this browser's `localStorage` (keys `ajs.resume.v1`, `ajs.remember.v1`) and never leaves it except in the screening request you start. **Clear saved resume** removes it. Untick the box to delete it as well.
+
+Tailoring rules: suggestions use the base resume only. The model may only pick and order existing resume lines and write one summary sentence, and each must carry a verbatim resume quote (at least 15 characters). Code drops anything that does not match; the model cannot add employers, titles, metrics, tools, skills, certifications or years. Output lines are the original resume lines, never rewritten. Gaps (JD requirements the resume does not show) are computed by code and listed, not claimed. Tailoring runs only for Apply or Stretch.
+
+LLM budget: tailoring adds at most 1 model call, only in modes (a) and (b). The web path makes at most 5 calls per posting. The CLI is unchanged unless you pass `--tailor`, then at most 6. Mode (c) and any model failure use a deterministic tailoring through the same checks.
+
+The page has three modes, under **Mode and privacy** (closed by default): (a) bring your own Gemini key, held in a page variable only and sent only to Google; (b) the owner's key through `/api/screen`; (c) mock, fully offline after load (the default).
 
 Deploying to Vercel is a manual owner action and was not done here. The function reads these environment variables:
 

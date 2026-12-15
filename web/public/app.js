@@ -6,6 +6,8 @@ import { makeScoreFit } from './core/fit.mjs';
 import { createMockProvider } from './core/llm/mock.mjs';
 import { createGeminiProvider } from './core/llm/gemini.mjs';
 import { LlmError } from './core/llm/provider.mjs';
+import { detectPosting } from './core/detect.mjs';
+import { loadResume, saveResume, clearResume, mergeDetected } from './resume-store.js';
 import * as lib from './vendor/fitchecker.bundle.mjs';
 const scoreFit = makeScoreFit(lib);
 const mock = createMockProvider({ lib });
@@ -54,6 +56,7 @@ export async function screenOnServer(form, { fetchImpl = globalThis.fetch } = {}
   if (res.status === 200 && data && data.result) return { ok: true, result: data.result, trail: data.trail, meta: data.meta };
   return { ok: false, status: res.status, code: (data && data.error) || 'ERROR', fields: (data && data.fields) || [] };
 }
+const DETECTED = ['company', 'title', 'url', 'location', 'payText', 'fundingStage'];
 const lines = (s) => String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 // get(id) returns the field's string value (or boolean for checkboxes).
@@ -113,9 +116,19 @@ export function renderResult(doc, data) {
   fill(doc, 'gaps', result.gaps);
   doc.getElementById('rationale').textContent = result.rationale || '';
   fill(doc, 'trail', trail.steps.map((s) => `${s.tool} (${s.ok ? 'ok' : 'failed'}, ${s.ms} ms): ${s.why}`));
+  renderTailoring(doc, result.tailoring);
   doc.getElementById('out').hidden = false;
 }
-export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samples = null, defaults = null } = {}) {
+export function renderTailoring(doc, t) {
+  const sec = doc.getElementById('tailor-section');
+  if (!t) { sec.hidden = true; return; }
+  doc.getElementById('tailor-summary').textContent = t.summary ? `Suggested summary: ${t.summary}` : '';
+  fill(doc, 'tailor-lines', (t.lines || []).map((l) => l.text));
+  fill(doc, 'tailor-gaps', t.gaps || []);
+  doc.getElementById('tailor-text').value = t.tailoredText || '';
+  sec.hidden = false;
+}
+export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samples = null, defaults = null, storage = null } = {}) {
   const $ = (id) => doc.getElementById(id);
   const get = (id) => (id === 'c-hasPmTitle' ? $(id).checked : $(id).value);
   const set = (id, v) => { if (id === 'c-hasPmTitle') $(id).checked = Boolean(v); else $(id).value = String(v); };
@@ -124,26 +137,47 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
   const mode = () => (doc.querySelector ? (doc.querySelector('input[name="mode"]:checked') || { value: 'mock' }).value : 'mock');
   const banner = (text) => { $('banner').textContent = text; $('banner').hidden = !text; };
   const form = () => {
-    const posting = { company: $('company').value, title: $('title').value, text: $('jd').value };
-    for (const [key, id] of [['url', 'url'], ['location', 'location'], ['payText', 'payText'], ['fundingStage', 'fundingStage']]) if ($(id).value.trim()) posting[key] = $(id).value;
+    const posting = { text: $('jd').value };
+    for (const key of DETECTED) if ($(key).value.trim()) posting[key] = $(key).value;
     return { posting, resume: $('resume').value, criteria: readCriteria(get), seen: lines($('seen').value) };
   };
   if (defaults) fillCriteria(set, defaults);
-  if (samples) {
-    samples.postings.forEach((p, i) => {
-      const o = doc.createElement('option');
-      o.value = String(i);
-      o.textContent = `${p.company}: ${p.title}`;
-      $('sample').appendChild(o);
-    });
-    $('sample').addEventListener('change', () => {
-      const p = samples.postings[Number($('sample').value)];
-      if (!p) return;
-      $('company').value = p.company; $('title').value = p.title; $('jd').value = p.text;
-      $('url').value = p.url || ''; $('location').value = p.location || ''; $('payText').value = p.payText || ''; $('fundingStage').value = p.fundingStage || '';
-      $('resume').value = samples.resume;
-    });
+  const touched = new Set();
+  const current = () => Object.fromEntries(DETECTED.map((k) => [k, $(k).value]));
+  const showDetected = (vals) => {
+    for (const k of DETECTED) $(k).value = vals[k];
+    $('detected').hidden = !DETECTED.some((k) => String(vals[k] || '').trim());
+  };
+  const applyDetected = (det) => showDetected(mergeDetected(current(), det, touched));
+  for (const k of DETECTED) $(k).addEventListener('input', () => { touched.add(k); });
+  $('jd').addEventListener('input', () => applyDetected(detectPosting($('jd').value)));
+  let sampleIdx = 0;
+  $('try-sample').addEventListener('click', () => {
+    if (!samples || !samples.postings.length) return;
+    const p = samples.postings[sampleIdx % samples.postings.length];
+    sampleIdx += 1;
+    touched.clear();
+    $('jd').value = p.text;
+    $('resume').value = samples.resume;
+    showDetected(Object.fromEntries(DETECTED.map((k) => [k, p[k] || ''])));
+  });
+  const store = storage;
+  if (store) {
+    const saved = loadResume(store);
+    if (saved.remember) { $('resume').value = saved.text; $('remember').checked = true; }
   }
+  const persist = () => { if (store) saveResume(store, $('resume').value, $('remember').checked); };
+  $('resume').addEventListener('input', persist);
+  $('remember').addEventListener('change', persist);
+  $('clear-resume').addEventListener('click', () => {
+    if (store) clearResume(store);
+    $('resume').value = '';
+    $('remember').checked = false;
+  });
+  $('tailor-copy').addEventListener('click', () => {
+    const clip = win.navigator && win.navigator.clipboard;
+    if (clip && typeof clip.writeText === 'function') clip.writeText($('tailor-text').value);
+  });
   $('api-key').addEventListener('input', () => { apiKey = $('api-key').value; });
   for (const r of doc.querySelectorAll('input[name="mode"]')) {
     r.addEventListener('change', () => {
@@ -162,6 +196,7 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
     if (!r.ok) { banner(messageFor(r)); return; }
     banner(r.meta.mode === 'mock-fallback' ? 'Served by the mock provider (limit reached, key unavailable or provider error). Verdicts use the deterministic rules only.' : '');
     renderResult(doc, r);
+    if (r.result.detected) applyDetected(r.result.detected);
     lastJd = r.result.jdMd || '';
     $('download').hidden = !lastJd;
   });
@@ -177,6 +212,8 @@ export function init(doc, { fetchImpl = globalThis.fetch, win = globalThis, samp
 }
 async function boot() {
   const [samples, defaults] = await Promise.all([fetch('samples.json').then((r) => r.json()), fetch('defaults.criteria.json').then((r) => r.json())]);
-  init(document, { samples, defaults });
+  let storage = null;
+  try { storage = window.localStorage; } catch { storage = null; }
+  init(document, { samples, defaults, storage });
 }
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('run')) boot();

@@ -9,29 +9,23 @@
 <body>
 <main>
   <h1>Job posting screener</h1>
-  <p>Paste a job description and your resume text, or load the fictional samples. The screener returns Apply, Stretch or Skip with evidence quoted from your resume and a step-by-step audit trail. It screens only: it never applies or contacts anyone.</p>
-
-  <section id="privacy" aria-labelledby="privacy-h">
-    <h2 id="privacy-h">Privacy notice</h2>
-    <p id="privacy-text">In modes (a) and (b), the job text, resume text and criteria you paste are sent to Google's Gemini API to produce the screening. We do not store or log them. Google's free-tier terms may let Google retain and use submitted content. Do not paste anything you are not willing to send to Google. Mode (c) sends nothing.</p>
-    <label><input type="checkbox" id="ack"> I have read this notice</label>
-  </section>
-
-  <section aria-labelledby="mode-h">
-    <h2 id="mode-h">Mode</h2>
-    <label><input type="radio" name="mode" value="mock" checked> (c) Mock: runs in your browser, sends nothing</label>
-    <label><input type="radio" name="mode" value="byok"> (a) Your own Gemini key: runs in your browser, calls Google directly</label>
-    <label><input type="radio" name="mode" value="server"> (b) Owner key: runs on the server, daily limits apply</label>
-    <label id="key-row" hidden>Gemini API key (kept in memory only, never stored)
-      <input type="password" id="api-key" autocomplete="off" spellcheck="false">
-    </label>
-  </section>
+  <p>Paste a job description and your base resume. The screener returns Apply, Stretch or Skip with evidence quoted from your resume, tailoring suggestions taken only from your resume, and a step-by-step audit trail. It screens only: it never applies or contacts anyone.</p>
+  <p><button type="button" id="try-sample">Try a sample</button></p>
 
   <div id="banner" role="status" hidden></div>
 
   <section aria-labelledby="posting-h">
-    <h2 id="posting-h">Posting</h2>
-    <label>Samples <select id="sample"><option value="">(choose a sample)</option></select></label>
+    <h2 id="posting-h">Job and resume</h2>
+    <label>Job description (80 to 20,000 characters) <textarea id="jd" rows="10" maxlength="20000"></textarea></label>
+    <label>Base resume text (200 to 20,000 characters) <textarea id="resume" rows="10" maxlength="20000"></textarea></label>
+    <label><input type="checkbox" id="remember"> Remember my resume in this browser</label>
+    <p class="note" id="remember-note">Saved in this browser only. Nothing is stored unless you tick the box.</p>
+    <p><button type="button" id="clear-resume">Clear saved resume</button></p>
+  </section>
+
+  <section id="detected" hidden aria-labelledby="detected-h">
+    <h2 id="detected-h">Detected details</h2>
+    <p class="note">Read from the job description. Edit any field that is wrong.</p>
     <label>Company <input type="text" id="company" maxlength="120"></label>
     <label>Title <input type="text" id="title" maxlength="200"></label>
     <label>Posting URL (shown as text, never fetched) <input type="text" id="url" maxlength="500"></label>
@@ -42,12 +36,11 @@
         <option value="">(unknown)</option><option>seed</option><option>a</option><option>b</option><option>c</option><option>d-plus</option><option>listed</option><option>established</option>
       </select>
     </label>
-    <label>Job description (80 to 20,000 characters) <textarea id="jd" rows="10" maxlength="20000"></textarea></label>
-    <label>Resume text (200 to 20,000 characters) <textarea id="resume" rows="10" maxlength="20000"></textarea></label>
-    <label>Already seen (optional, one line per posting, for example company and title, up to 50 lines) <textarea id="seen" rows="3"></textarea></label>
   </section>
 
-  <section aria-labelledby="crit-h">
+  <details id="criteria-details">
+    <summary>Customize criteria</summary>
+    <section aria-labelledby="crit-h">
     <h2 id="crit-h">Criteria</h2>
     <label>Minimum funding stage
       <select id="c-minFundingStage"><option>any</option><option>seed</option><option>a</option><option>b</option><option>c</option><option>d-plus</option><option>listed</option><option>established</option></select>
@@ -67,9 +60,31 @@
     <label>Stretch at fit percent <input type="number" id="c-stretchMinFit" min="0" max="100" step="1"></label>
     <label>Conflict list: companies (one per line) <textarea id="c-conflictEntities" rows="3"></textarea></label>
     <label>Conflict list: phrases (one per line) <textarea id="c-conflictPhrases" rows="3"></textarea></label>
-  </section>
+    <label>Already seen (optional, one line per posting, for example company and title, up to 50 lines) <textarea id="seen" rows="3"></textarea></label>
+    </section>
+  </details>
+
+  <details id="mode-details">
+    <summary>Mode and privacy</summary>
+    <section id="privacy" aria-labelledby="privacy-h">
+      <h2 id="privacy-h">Privacy notice</h2>
+      <p id="privacy-text">In modes (a) and (b), the job text, resume text and criteria you paste are sent to Google's Gemini API to produce the screening. We do not store or log them. Google's free-tier terms may let Google retain and use submitted content. Do not paste anything you are not willing to send to Google. Mode (c) sends nothing.</p>
+      <label><input type="checkbox" id="ack"> I have read this notice</label>
+    </section>
+
+    <section aria-labelledby="mode-h">
+      <h2 id="mode-h">Mode</h2>
+      <label><input type="radio" name="mode" value="mock" checked> (c) Mock: runs in your browser, sends nothing</label>
+      <label><input type="radio" name="mode" value="byok"> (a) Your own Gemini key: runs in your browser, calls Google directly</label>
+      <label><input type="radio" name="mode" value="server"> (b) Owner key: runs on the server, daily limits apply</label>
+      <label id="key-row" hidden>Gemini API key (kept in memory only, never stored)
+        <input type="password" id="api-key" autocomplete="off" spellcheck="false">
+      </label>
+    </section>
+  </details>
 
   <p><button type="button" id="run">Screen this posting</button></p>
+  <p class="note">Default mode runs entirely in your browser and sends nothing; see Mode and privacy for the Gemini modes.</p>
 
   <section id="out" hidden aria-live="polite">
     <h2>Result</h2>
@@ -79,6 +94,15 @@
     <h3>Evidence from your resume</h3><ul id="evidence"></ul>
     <h3>Gaps</h3><ul id="gaps"></ul>
     <h3>Rationale</h3><p id="rationale"></p>
+    <section id="tailor-section" hidden>
+      <h3>Tailored resume suggestions</h3>
+      <p class="note">Every line below is copied from your resume. Nothing is added or reworded. Skills the posting asks for that your resume does not show are listed as gaps, not claimed.</p>
+      <p id="tailor-summary"></p>
+      <h4>Resume lines to lead with</h4><ul id="tailor-lines"></ul>
+      <h4>Gaps (not in your resume)</h4><ul id="tailor-gaps"></ul>
+      <label>Copyable text <textarea id="tailor-text" rows="10" readonly></textarea></label>
+      <p><button type="button" id="tailor-copy">Copy</button></p>
+    </section>
     <p><button type="button" id="download">Download jd.md</button></p>
     <h3>Audit trail</h3><ol id="trail"></ol>
   </section>

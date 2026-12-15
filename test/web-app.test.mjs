@@ -65,7 +65,8 @@ test('no innerHTML-class sinks, console.*, storage or cookies in web/ and api/ (
     const src = readFileSync(f, 'utf8');
     assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new Function|createContextualFragment/.test(src), false, `${f}: html sink`);
     assert.equal(/\bconsole\./.test(src), false, `${f}: console`);
-    assert.equal(/localStorage|sessionStorage|document\.cookie/.test(src), false, `${f}: storage`);
+    assert.equal(/sessionStorage|document\.cookie/.test(src), false, `${f}: storage`);
+    if (!f.endsWith(join('public', 'app.js'))) assert.equal(/localStorage/.test(src), false, `${f}: localStorage outside app.js`);
   }
 });
 test('the generated core copy has no html sinks or console either', () => {
@@ -106,22 +107,91 @@ function fakeDom() {
   };
   for (const m of html.matchAll(/\bid="([^"]+)"/g)) els.set(m[1], make('x'));
   els.get('ack').checked = true;
+  for (const id of ['detected', 'tailor-section']) els.get(id).hidden = true;
   return { els, getElementById: (id) => els.get(id), createElement: (t) => make(t), querySelectorAll: () => [], querySelector: () => null };
 }
-test('DOM wiring: sample load, run in mock mode and render with textContent only', async () => {
+function memStorage() {
+  const m = new Map();
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+}
+const samplesJson = () => JSON.parse(readFileSync(join(PUB, 'samples.json'), 'utf8'));
+test('DOM wiring: Try a sample, run in mock mode, detected details and tailoring render with textContent only', async () => {
   const doc = fakeDom();
-  const samples = JSON.parse(readFileSync(join(PUB, 'samples.json'), 'utf8'));
+  const samples = samplesJson();
   init(doc, { samples, defaults });
-  assert.equal(doc.els.get('sample').children.length, samples.postings.length);
   assert.equal(doc.els.get('c-skipAtYears').value, String(defaults.skipAtYears));
-  doc.els.get('sample').value = '0';
-  doc.els.get('sample').handlers.change();
+  assert.equal(doc.els.get('detected').hidden, true);
+  doc.els.get('try-sample').handlers.click();
+  assert.equal(doc.els.get('jd').value, samples.postings[0].text);
+  assert.equal(doc.els.get('resume').value, samples.resume);
+  assert.equal(doc.els.get('detected').hidden, false);
   assert.equal(doc.els.get('company').value, samples.postings[0].company);
   await doc.els.get('run').click();
   assert.equal(doc.els.get('out').hidden, false);
   assert.ok(['Apply', 'Stretch', 'Skip'].some((v) => doc.els.get('verdict').textContent.startsWith(v)));
   assert.ok(doc.els.get('trail').children.length >= 5);
   assert.ok(doc.els.get('trail').children.every((c) => typeof c.textContent === 'string' && c.textContent.length));
+  assert.equal(doc.els.get('tailor-section').hidden, false);
+  assert.ok(doc.els.get('tailor-lines').children.length >= 1);
+  const resumeLines = samples.resume.split(/\r?\n/);
+  for (const li of doc.els.get('tailor-lines').children) assert.ok(resumeLines.includes(li.textContent), 'tailored line is a resume line');
+});
+test('a pasted JD without company or title still screens and fills Detected details', async () => {
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults });
+  doc.els.get('jd').value = `Company: Acme Robotics\nJob Title: Product Manager\nLocation: Remote\n${samplesJson().postings[0].text}`;
+  doc.els.get('resume').value = resumeText;
+  doc.els.get('jd').handlers.input();
+  assert.equal(doc.els.get('detected').hidden, false);
+  assert.equal(doc.els.get('company').value, 'Acme Robotics');
+  doc.els.get('title').value = 'Edited by visitor';
+  doc.els.get('title').handlers.input();
+  doc.els.get('jd').handlers.input();
+  assert.equal(doc.els.get('title').value, 'Edited by visitor');
+  await doc.els.get('run').click();
+  assert.equal(doc.els.get('out').hidden, false);
+});
+test('resume is stored only after opt-in, restored on load and removed by Clear', () => {
+  const storage = memStorage();
+  const doc = fakeDom();
+  init(doc, { samples: samplesJson(), defaults, storage });
+  doc.els.get('resume').value = resumeText;
+  doc.els.get('resume').handlers.input();
+  assert.equal(storage.m.size, 0, 'nothing stored before opt-in');
+  doc.els.get('remember').checked = true;
+  doc.els.get('remember').handlers.change();
+  assert.equal(storage.m.size, 2);
+  const doc2 = fakeDom();
+  init(doc2, { samples: samplesJson(), defaults, storage });
+  assert.equal(doc2.els.get('resume').value, resumeText);
+  assert.equal(doc2.els.get('remember').checked, true);
+  doc2.els.get('clear-resume').click();
+  assert.equal(storage.m.size, 0);
+  assert.equal(doc2.els.get('resume').value, '');
+  assert.equal(doc2.els.get('remember').checked, false);
+});
+test('page markup: main flow, collapsed criteria with every c-* id and #seen, mode and privacy closed', () => {
+  const crit = /<details id="criteria-details">([\s\S]*?)<\/details>/.exec(html);
+  assert.ok(crit, 'criteria-details has no open attribute');
+  for (const id of ['c-minFundingStage', 'c-experienceYears', 'c-hasPmTitle', 'c-pmYears', 'c-stretchAtYears', 'c-skipAtYears', 'c-payFloorAnnualInr', 'c-payUnstated', 'c-preferredRoleFamilies', 'c-stretchRoleFamilies', 'c-applyMinFit', 'c-stretchMinFit', 'c-conflictEntities', 'c-conflictPhrases', 'seen']) assert.ok(crit[1].includes(`id="${id}"`), id);
+  const mode = /<details id="mode-details">([\s\S]*?)<\/details>/.exec(html);
+  assert.ok(mode && mode[1].includes('id="ack"') && mode[1].includes('id="api-key"'));
+  assert.equal(/<details[^>]*\sopen/.test(html), false);
+  for (const id of ['try-sample', 'jd', 'resume', 'remember', 'clear-resume', 'run', 'detected', 'tailor-lines', 'tailor-gaps', 'tailor-summary', 'tailor-text', 'tailor-copy', 'tailor-section']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.equal(html.includes('id="sample"'), false);
+  assert.ok(html.includes('Saved in this browser only'));
+  assert.match(html, /<input type="checkbox" id="remember">/);
+  assert.ok(html.includes('Default mode runs entirely in your browser and sends nothing; see Mode and privacy for the Gemini modes.'));
+});
+test('requests carry only criteria, posting and resume; the storage keys never appear', () => {
+  const body = buildApiRequest(form()).init.body;
+  assert.equal(body.includes('ajs.resume'), false);
+  assert.equal(body.includes('ajs.remember'), false);
+  assert.equal(body.includes(SENTINEL_KEY), false);
+});
+test('resume-store.js has no literal localStorage and app.js is the only file naming it', () => {
+  assert.equal(/localStorage/.test(readFileSync(join(PUB, 'resume-store.js'), 'utf8')), false);
+  assert.equal(/localStorage/.test(readFileSync(join(PUB, 'app.js'), 'utf8')), true);
 });
 test('criteria form round-trips the defaults', () => {
   const vals = {};

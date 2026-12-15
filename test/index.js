@@ -20,6 +20,7 @@ import './parity.test.mjs';
 import './planner.test.mjs';
 import './policy.test.mjs';
 import './ratelimit.test.mjs';
+import './resume-store.test.mjs';
 import './schemas.test.mjs';
 import './tailor.test.mjs';
 import './trail.test.mjs';

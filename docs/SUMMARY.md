@@ -10,6 +10,17 @@ A screening agent that merges the private job scanner with the public `resume-jd
 - **CLI** (`src/cli/main.mjs`): input from files (`--source file`) or the private ATS scanner (`--source scan`, Greenhouse, Lever, Ashby, SmartRecruiters). Writes `REPORT.md`, one `trail.json` per posting, and a `jd.md` for each Apply or Stretch.
 - **Web demo** (`web/`, `api/screen.mjs`): static page plus one Vercel function, rate-limited through Upstash. It has not been deployed.
 
+## Simplified page and tailoring (simplify-ui-tailor)
+The page now takes a pasted JD and a base resume. Details are detected from the JD (editable), criteria and mode/privacy are closed sections, a **Try a sample** button fills both boxes, and the resume can optionally be remembered in this browser (opt-in, clearable). Apply and Stretch results add resume-only tailoring suggestions.
+
+Agent capabilities:
+- **Tools**: fetch_posting, parse_facts_regex, check_duplicates, check_conflict, check_level, check_pay, check_funding, classify_role, extract_posting, score_fit, build_evidence, verify, tailor_resume, write_jd.
+- **Planner decisions in code**: which tool runs next, model calls only after deterministic checks pass, Skip ends the run early, tailoring only for Apply or Stretch, deterministic fallback on model failure or exhausted budget.
+- **Guardrails**: the invariants in DESIGN.md section 9 (including schema-validated model output, a model that can only make a verdict more cautious, and trails without text) plus tailoring grounding: every suggested line needs a verbatim resume quote and ungrounded output is dropped by code.
+- **Budget**: web at most 5 model calls per posting, CLI 5 (6 with `--tailor`).
+
+Untested live: Gemini tailoring (GEMINI_API_KEY was set but provider.acknowledgeDataSharing is false in the local config, so no data was sent), the page in a real browser (checked with the DOM stub test and the dev server asset check only), Gemini tailoring in modes (a) and (b), Vercel and Upstash. See the verification section for the CLI and handler runs.
+
 ## How to run
 
 Requires Node 22 or newer. There are no npm dependencies.
