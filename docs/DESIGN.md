@@ -488,3 +488,36 @@ The design loop ended after rev 3 with 0 HIGH, 6 MEDIUM, 4 NIT open. The full te
 - **Blank title** (decision): the screening run no longer falls back to the first line of the text. With no user title and no detected title, `posting.titleMissing` is set. `decide` skips rule 7 (role family) because the family is unknown, adds the cap `title not detected` (rule 9, so at most Stretch), and `buildResult` adds a warning that role-family checks used no title. Rules 0 to 6 still apply, so a missing title never raises a verdict. A title the user types or edits is sent as `posting.title` and is treated like any other title. The audit trail carries only the boolean `titleMissing` in `classify_role`; company and title text stay out of trail steps.
 - **ReDoS bounds**: patterns run on lines cut to 400 characters; every repeat is bounded or separated by a required character. `test/detect-formats.test.mjs` runs adversarial 20,000 character inputs with a 1 s limit per case.
 - **UI**: `#title-hint` is shown while a job description of 80 or more characters is present and the Title field is empty. The Detected details section is also shown in that case so the title can be typed.
+
+## 25. Addendum: resume file upload and parse
+
+Decisions (binding):
+
+| Topic | Decision |
+|---|---|
+| Formats | `.docx`, `.txt`, `.md` parsed in the browser. PDF, RTF and legacy `.doc` unsupported with a message |
+| Reader | Own reader in `web/public/resume-file.js`; the vendored `docx.cjs` is not used in the browser |
+| Over 20,000 characters | Truncate and say so |
+| Storage | File name never stored; only text, and only when Remember is ticked |
+| Network | No new network path; `vercel.json` and CSP unchanged |
+
+**Why `docx.cjs` cannot run in the browser.** It requires `fs` and `zlib`, and uses `Buffer`. `scripts/vendor-sync.mjs` leaves it out of the BUNDLED list on purpose, and the vendored copy stays unmodified. The browser reader uses `DataView`, `Uint8Array`, `TextDecoder`, `Blob` and `DecompressionStream('deflate-raw')`. Node 22 has all of them as globals, so Node tests import the same file. The Node CLI keeps using `src/adapters/resume-docx.mjs`, and paragraphs are joined with a newline in both, so CLI and web give the same text.
+
+**Threat model and caps.** A file is checked at 2 MB before it is read. A `.docx` must start with the zip signature `PK\x03\x04`. Inflate is streamed and aborted at 5 MB. At most 1000 entries are listed. Encrypted and ZIP64 entries are rejected. A deflated entry whose real size exceeds its declared size is refused as damaged. There is no XML parser: text is taken from `w:t` runs by pattern and entities are decoded by a fixed table. Control and bidirectional characters are stripped, text is cut at 20,000 characters and everything reaches the page through `textContent` only.
+
+**Privacy.** The file never leaves the browser. Nothing new is sent anywhere. The privacy notice is unchanged. When Remember is ticked, only the extracted text is saved, as before.
+
+**PDF: OPEN DECISION for the owner.**
+
+| Option | Cost |
+|---|---|
+| Write our own parser | Unreliable: FlateDecode, object and xref streams, font ToUnicode maps and positioned glyphs |
+| Vendor pdf.js (Apache-2.0) | Large, breaks the zero-dependency rule, and its worker likely needs a CSP change |
+| Parse on the server | Breaks the promise that the file stays in the browser |
+| Keep unsupported (current) | Users export to `.docx` or paste the text |
+
+**RTF and `.doc`.** RTF needs control-word, group, `\u` escape and embedded-binary handling that cannot be done safely in a small reader. Legacy `.doc` (`D0CF11E0` header) is a different container. Both are unsupported with their own messages.
+
+**Accessibility.** The input is a native file input with a visible label. The status line is a polite live region (`role="status"`) and is linked with `aria-describedby`.
+
+**Testing.** `test/resume-file.test.mjs` (reader, caps, malformed archives), additions to `test/web-app.test.mjs` (wiring with a stub DOM) and upload steps in `scripts/browser-smoke.mjs` (real browser, mock mode, zero requests during upload).

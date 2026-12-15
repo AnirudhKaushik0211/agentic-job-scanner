@@ -8,7 +8,7 @@ A screening agent that merges the private job scanner with the public `resume-jd
 - **Fit scoring**: a vendored, unmodified copy of the MIT fit-checker (`src/vendor/fitchecker/`, hashes in `VENDOR.md`).
 - **LLM**: Google Gemini (`gemini-3.5-flash-lite`) for fact extraction, funding recall and evidence. A deterministic mock provider runs when `--dry-run` is set or no key is present.
 - **CLI** (`src/cli/main.mjs`): input from files (`--source file`) or the private ATS scanner (`--source scan`, Greenhouse, Lever, Ashby, SmartRecruiters). Writes `REPORT.md`, one `trail.json` per posting, and a `jd.md` for each Apply or Stretch.
-- **Web demo** (`web/`, `api/screen.mjs`): static page plus one Vercel function, rate-limited through Upstash. It has not been deployed.
+- **Web demo** (`web/`, `api/screen.mjs`): static page plus one Vercel function, rate-limited through Upstash. It is deployed at https://agentic-job-scanner.vercel.app (the deployed build predates resume upload).
 
 ## Simplified page and tailoring (simplify-ui-tailor)
 The page now takes a pasted JD and a base resume. Details are detected from the JD (editable), criteria and mode/privacy are closed sections, a **Try a sample** button fills both boxes, and the resume can optionally be remembered in this browser (opt-in, clearable). Apply and Stretch results add resume-only tailoring suggestions.
@@ -55,7 +55,7 @@ node src/cli/main.mjs --dry-run --source file --input samples/verify --out ./out
 
 Live mode: set `provider.acknowledgeDataSharing: true` in `config/config.json`, set `GEMINI_API_KEY` in the environment, and run without `--dry-run`.
 
-Checks: `node --test test/` passed (214 tests: 212 pass, 0 fail, 2 skipped because they need a private scanner folder). `node scripts/check-hygiene.mjs` reported clean.
+Checks: `node --test test/` passed (361 tests: 359 pass, 0 fail, 2 skipped because they need a private scanner folder; measured after the README and write-up work). `node scripts/check-hygiene.mjs` reported clean.
 
 ## Verification
 
@@ -111,11 +111,20 @@ No `jd.md` was written for the two Skips, which is the intended behavior.
 - The live page was dead because the browser bundle evaluated `Buffer` at load (vendored `store-io.cjs`). `scripts/vendor-sync.mjs` now keeps Node-only modules out of the bundle (stub for `store-io`); the vendored source is untouched.
 - New guards: `test/browser-bundle.test.mjs` (static scan plus clean-context evaluation) and `scripts/browser-smoke.mjs` (real headless browser, mock mode only; see README). Lesson: stubbed-DOM tests missed this.
 - Validation banner now shows readable text, and stretch at or above skip shows "Stretch must be below Skip".
+## Resume file upload
+- Shipped: a file input on the page reads `.docx`, `.txt` and `.md` in the browser (`web/public/resume-file.js`) and fills the resume box. The file is not uploaded and its name is never stored. PDF, RTF and legacy `.doc` show a not-supported message.
+- Limits: 2 MB file, 5 MB of XML, 1000 zip entries, 20,000 characters (longer text is truncated with a note). Encrypted and ZIP64 files are refused.
+- Verified: Node tests (`test/resume-file.test.mjs` and additions to `test/web-app.test.mjs`) and the real-browser smoke in Edge, including PDF, oversize, `.txt` and `.docx` uploads, only resume text and the opt-in flag in `localStorage`, and zero network requests during upload.
+- Not verified: Word-created files from many producers, Chrome, Safari and Firefox (including `DecompressionStream` support), screen readers beyond a markup review, the deployed site (it predates upload).
+
+## README and write-up
+- `README.md` was rewritten for recruiters and users: value statement, live demo link, three fictional-data screenshots in `docs/img`, a 60-second walk-through, privacy at a glance, design rationale, supported formats and modes tables, then the technical reference. The project is described as a bounded agentic workflow, not an autonomous agent.
+- `docs/PROJECT-WRITEUP.md` is a case study, including the decision to keep the design deterministic. `node scripts/md-to-docx.mjs <in.md> <out.docx>` makes a Word copy; no `.docx` is committed. `test/docs.test.mjs` checks README links, image size, the privacy notice and hygiene.
 ## OPEN DECISIONS (need your call)
 
 1. **Repo name**: keep `agentic-job-scanner` or pick another name.
 2. **LinkedIn paste-in input**: add a source that accepts pasted LinkedIn JD text, alongside ATS scraping. The fit-checker already detects LinkedIn auth walls, so the realistic option is paste-in, not scraping.
-3. **Publish or not**: the repo is local only. Nothing has been pushed and the web demo is not deployed. Publishing would make it public, while the original job scanner is private. The private scanner code is not in this repo; it is loaded from `scanner.dir` at runtime.
+3. **Publish or not**: the repo is local only. The web demo is deployed on Vercel; the code branch with the latest changes is local until you push it. Publishing would make it public, while the original job scanner is private. The private scanner code is not in this repo; it is loaded from `scanner.dir` at runtime.
 4. **Keyed or paid funding source**: add one later (for example OpenCorporates or Crunchbase with a key) to get venture stage for startups, or keep keyless sources only.
 5. **Bootstrapped and YC-backed**: today they are hints with no stage. Map them to `seed`? Under `minFundingStage: c` that would Skip them.
 6. **Default `minFundingStage`**: keep `c` or change to `any`.
