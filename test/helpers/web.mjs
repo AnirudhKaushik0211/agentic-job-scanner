@@ -21,10 +21,10 @@ export const fixedNow = Date.UTC(2026, 0, 15, 10, 0, 0);
 export const constClock = { now: () => fixedNow };
 // A distinct provider object backed by the mock, so the handler treats it as a live model.
 export const liveLikeLlm = () => ({ name: 'live-like', model: 'live-like', generate: (a) => mock.generate(a) });
-export function makeHandler({ env = {}, kv = new FakeKv(), limiter, createLlm = liveLikeLlm, log = () => {}, ipDailyLimit = 5, globalDailyCap = 150 } = {}) {
+export function makeHandler({ env = {}, kv = new FakeKv(), limiter, createLlm = liveLikeLlm, log = () => {}, ipDailyLimit = 5, globalDailyCap = 150, publicLookup } = {}) {
   const e = { ALLOWED_ORIGINS: ORIGIN, GEMINI_API_KEY: SENTINEL_KEY, RL_SALT: 'salt', ...env };
   const lim = limiter === undefined ? createRateLimiter({ kv, salt: 'salt', clock: constClock, ipDailyLimit, globalDailyCap }) : limiter;
-  return { kv, handle: createHandler({ env: e, createLlm, limiter: lim, clock: constClock, scoreFit, lib, mock, rand: () => 'abcd', log, maxDurationSec: 60 }) };
+  return { kv, handle: createHandler({ env: e, createLlm, limiter: lim, clock: constClock, scoreFit, lib, mock, rand: () => 'abcd', log, maxDurationSec: 60, publicLookup }) };
 }
 export const webPosting = (i = 0) => { const { id, ...p } = samplePostings[i]; return p; };
 export const goodBody = (over = {}) => ({ posting: webPosting(0), resume: resumeText, criteria: {}, ...over });

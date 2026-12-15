@@ -31,7 +31,7 @@ const numOrNull = (errors, path, v) => {
   return v;
 };
 
-export const EXTRACTION_KEYS = ['company', 'title', 'location', 'min_years_experience', 'years_quote', 'min_pm_years', 'requires_pm_title', 'pay', 'role_family', 'seller_entity_signals', 'injection_suspected'];
+export const EXTRACTION_KEYS = ['company', 'title', 'location', 'min_years_experience', 'years_quote', 'min_pm_years', 'requires_pm_title', 'pay', 'role_family', 'seller_entity_signals', 'injection_suspected', 'funding_stage_recall'];
 
 export function validateExtraction(raw) {
   const errors = [];
@@ -49,6 +49,7 @@ export function validateExtraction(raw) {
     role_family: raw.role_family,
     seller_entity_signals: [],
     injection_suspected: raw.injection_suspected,
+    funding_stage_recall: null,
   };
   if (typeof value.requires_pm_title !== 'boolean') errors.push('requires_pm_title: must be a boolean');
   if (typeof value.injection_suspected !== 'boolean') errors.push('injection_suspected: must be a boolean');
@@ -65,6 +66,16 @@ export function validateExtraction(raw) {
         annual_max: numOrNull(errors, 'pay.annual_max', raw.pay.annual_max),
         pay_quote: str(errors, 'pay.pay_quote', raw.pay.pay_quote, 300, { optional: true }),
       };
+    }
+  }
+  if (raw.funding_stage_recall !== null && raw.funding_stage_recall !== undefined) {
+    const fr = raw.funding_stage_recall;
+    if (!isObj(fr)) errors.push('funding_stage_recall: must be an object or null');
+    else {
+      noExtra(errors, 'funding_stage_recall.', fr, ['stage', 'confidence', 'basis']);
+      if (!RECALL_STAGES.includes(fr.stage)) errors.push(`funding_stage_recall.stage: must be one of ${RECALL_STAGES.join(', ')}`);
+      if (!['low', 'medium', 'high'].includes(fr.confidence)) errors.push('funding_stage_recall.confidence: must be low, medium or high');
+      value.funding_stage_recall = { stage: fr.stage, confidence: fr.confidence, basis: str(errors, 'funding_stage_recall.basis', fr.basis, 120, { optional: true }) };
     }
   }
   if (raw.seller_entity_signals !== undefined) {

@@ -4,7 +4,7 @@ import { decide, isHardSkip } from './policy.mjs';
 import { decisionInput } from './tools/judge.mjs';
 import { MIN_TEXT } from './tools/io.mjs';
 
-export const MAX_STEPS = 14;
+export const MAX_STEPS = 16;
 
 // Returns {tool, why, notes[]}. The tool name 'prefilter' stands for the group of cheap checks.
 export function next(state, env) {
@@ -28,10 +28,16 @@ export function next(state, env) {
   if (state.shortCircuit) return state.decided ? go('finish', 'verdict reached') : go('decide', 'hard Skip from regex facts');
 
   if (!state.extractDone) return go('extract_posting', 'prefilter passed');
+  if (!state.publicDone) {
+    if (!env.ports.publicLookup || state.entry || (state.funding && state.funding.verified)) {
+      state.publicDone = true;
+      notes.push(!env.ports.publicLookup ? 'public lookup: public lookup not available in this mode, lookup_public skipped' : state.entry ? 'public lookup: company is in the companies file, lookup_public skipped' : 'public lookup: funding already verified, lookup_public skipped');
+    } else return go('lookup_public', 'funding not verified from config, user or JD text');
+  }
   if (!state.lookupDone) {
-    if (!env.allowLookup || state.entry || state.posting.fundingStage) {
+    if (!env.allowLookup || state.entry || state.posting.fundingStage || state.recall || (state.funding && state.funding.verified)) {
       state.lookupDone = true;
-      notes.push(state.entry ? 'decision 2: company is in the companies file, lookup_company skipped' : state.posting.fundingStage ? 'decision 2: posting supplies fundingStage, lookup_company skipped' : 'lookup_company disabled in this mode');
+      notes.push(state.entry ? 'decision 2: company is in the companies file, lookup_company skipped' : state.posting.fundingStage ? 'decision 2: posting supplies fundingStage, lookup_company skipped' : state.recall ? 'decision 2: extract_posting already recalled the funding stage, lookup_company skipped' : state.funding && state.funding.verified ? 'decision 2: funding stage already verified, lookup_company skipped' : 'lookup_company disabled in this mode');
     } else return go('lookup_company', 'funding not in config or posting');
   }
   if (!state.scored) return go('score_fit', 'fit features for the verdict');

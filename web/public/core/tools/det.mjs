@@ -3,6 +3,7 @@ import { defineTool } from './registry.mjs';
 import { regexFacts, mergeFacts, matchConflict, resolveFunding } from '../policy.mjs';
 import { dedupe } from '../dedupe.mjs';
 import { normKey } from '../text.mjs';
+import { detectFundingStage } from '../funding.mjs';
 
 export function findCompany(companies, name) {
   const n = normKey(String(name || '').replace(/\(.*?\)/g, ''));
@@ -18,6 +19,8 @@ export const parseFactsRegex = defineTool({
   run(env, state) {
     state.entry = findCompany(env.companies, state.posting.company);
     state.rx = regexFacts(state.posting, env.criteria);
+    const jd = detectFundingStage(state.posting.text);
+    state.jdStage = jd && jd.stage ? jd : null;
     state.facts = mergeFacts(state.rx, null, state.posting, env.criteria);
     return { ok: true, output: { minYears: state.rx.years, pmYears: state.rx.pmYears, payStated: state.rx.pay.stated, requiresPmTitle: state.rx.requiresPmTitle } };
   },
@@ -73,7 +76,7 @@ export const checkFunding = defineTool({
   effects: ['local-read'],
   inputSchema: {},
   run(env, state) {
-    state.funding = resolveFunding({ entry: state.entry, posting: state.posting, recall: null });
+    state.funding = resolveFunding({ entry: state.entry, posting: state.posting, recall: state.recall || null, jdStage: state.jdStage, publicStage: state.publicStage });
     const f = state.funding;
     return { ok: true, output: { source: f.source, rank: f.rank, verified: f.verified, excluded: f.excluded } };
   },

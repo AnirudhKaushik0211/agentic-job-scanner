@@ -5,7 +5,15 @@ import { createRateLimiter, createUpstashKv } from './ratelimit.mjs';
 import { createGeminiProvider } from '../src/core/llm/gemini.mjs';
 import { createMockProvider } from '../src/core/llm/mock.mjs';
 import { scoreFit, lib } from '../src/adapters/fit-node.mjs';
+import { createPublicLookup } from '../src/adapters/public-lookup.mjs';
 export const MAX_DURATION_SEC = 60; // keep in sync with vercel.json (asserted by test/vercel-json.test.mjs)
+// One lookup (and its in-memory cache) per fetch function for the life of the process.
+const lookups = new WeakMap();
+function sharedLookup(fetchImpl) {
+  if (typeof fetchImpl !== 'function') return undefined;
+  if (!lookups.has(fetchImpl)) lookups.set(fetchImpl, createPublicLookup({ fetchImpl }));
+  return lookups.get(fetchImpl);
+}
 export function buildHandler(env, { fetchImpl = globalThis.fetch, log, clock = { now: () => Date.now() } } = {}) {
   const num = (v, d) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : d);
   let limiter = null;
@@ -19,7 +27,7 @@ export function buildHandler(env, { fetchImpl = globalThis.fetch, log, clock = {
     });
   }
   return createHandler({
-    env, limiter, clock, scoreFit, lib, log, maxDurationSec: MAX_DURATION_SEC,
+    env, limiter, clock, scoreFit, lib, log, maxDurationSec: MAX_DURATION_SEC, publicLookup: sharedLookup(fetchImpl),
     mock: createMockProvider({ lib }),
     createLlm: ({ apiKey, model }) => createGeminiProvider({ apiKey, model, fetchImpl, timeoutMs: 12000, maxOutputTokens: 1024 }),
   });

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { logSafe, readBodyLimited, clientIp } from '../web/handler.mjs';
 import { createGeminiProvider } from '../src/core/llm/gemini.mjs';
+import { createPublicLookup } from '../src/adapters/public-lookup.mjs';
 import { makeHandler, goodBody, req, webPosting, ORIGIN, SENTINEL_KEY, resumeText } from './helpers/web.mjs';
 const parse = (r) => JSON.parse(r.body);
 test('200 in live mode returns result, trail and meta; no CORS header, no store', async () => {
@@ -168,4 +169,103 @@ test('log whitelist: only mode, verdict, status, ms, code; no pasted text; no ke
 test('the API key never appears in any response', async () => {
   const { handle } = makeHandler();
   for (const body of [goodBody(), goodBody({ resume: 'x' })]) assert.equal((await handle(req(body))).body.includes(SENTINEL_KEY), false);
+});
+
+// ---- public lookup port (Wikidata): only for requests the limiter counted ----
+const noStage = (over = {}) => { const { fundingStage, ...p } = webPosting(0); return { ...p, ...over }; };
+const listedStub = () => { const calls = []; const fn = async (company, opts) => { calls.push([company, Boolean(opts)]); return { outcome: 'found', stage: 'listed', requests: 2, cached: false }; }; fn.calls = calls; return fn; };
+test('public lookup: live mode with a listed answer gives Apply for a posting with no stage', async () => {
+  const publicLookup = listedStub();
+  const { handle } = makeHandler({ publicLookup });
+  const b = parse(await handle(req(goodBody({ posting: noStage() }))));
+  assert.equal(b.meta.mode, 'live');
+  assert.equal(b.result.verdict, 'Apply');
+  assert.equal(b.result.facts.funding.source, 'public');
+  assert.equal(b.result.detected.fundingSource, 'public');
+  assert.equal(b.result.detected.fundingStage, 'listed');
+  assert.equal(b.result.detected.fundingBasis, 'Wikidata: listed on a stock exchange');
+  assert.equal(publicLookup.calls.length, 1);
+  assert.equal(publicLookup.calls[0][0], webPosting(0).company);
+});
+test('public lookup: not called for 429, RL_SALT unset, no limiter, missing key, global cap or KV outage', async () => {
+  const capped = listedStub();
+  const a = makeHandler({ ipDailyLimit: 1, publicLookup: capped });
+  assert.equal((await a.handle(req(goodBody({ posting: noStage() })))).status, 200);
+  assert.equal(capped.calls.length, 1);
+  assert.equal((await a.handle(req(goodBody({ posting: noStage() })))).status, 429);
+  assert.equal(capped.calls.length, 1);
+  const cases = [
+    { env: { RL_SALT: '' } },
+    { limiter: null },
+    { env: { GEMINI_API_KEY: '' } },
+  ];
+  for (const opt of cases) {
+    const stub = listedStub();
+    const { handle } = makeHandler({ ...opt, publicLookup: stub });
+    const b = parse(await handle(req(goodBody({ posting: noStage() }))));
+    assert.equal(b.meta.mode, 'mock-fallback');
+    assert.equal(stub.calls.length, 0);
+    assert.notEqual(b.result.facts.funding.source, 'public');
+  }
+  const cap = listedStub();
+  const g = makeHandler({ globalDailyCap: 1, publicLookup: cap });
+  await g.handle(req(goodBody({ posting: noStage() })));
+  assert.equal(cap.calls.length, 1);
+  const b2 = parse(await g.handle(req(goodBody({ posting: noStage() }), { headers: { 'x-real-ip': '198.51.100.9' } })));
+  assert.equal(b2.meta.mode, 'mock-fallback');
+  assert.equal(cap.calls.length, 1);
+  const kvStub = listedStub();
+  const down = makeHandler({ publicLookup: kvStub });
+  down.kv.fail = true;
+  await down.handle(req(goodBody({ posting: noStage() })));
+  assert.equal(kvStub.calls.length, 0);
+});
+test('public lookup: a user-supplied stage and a stage in the JD skip the lookup', async () => {
+  const stub = listedStub();
+  const { handle } = makeHandler({ publicLookup: stub });
+  assert.equal(parse(await handle(req(goodBody()))).result.facts.funding.source, 'user');
+  const jd = noStage({ text: webPosting(0).text + '\nNorthwind Labs is a Series C funded company.' });
+  const b = parse(await handle(req(goodBody({ posting: jd }))));
+  assert.equal(b.result.facts.funding.source, 'jd-text');
+  assert.equal(b.result.detected.fundingStage, 'c');
+  assert.equal(b.result.detected.fundingSource, 'jd-text');
+  assert.equal(b.result.detected.fundingBasis, 'Series C');
+  assert.equal(stub.calls.length, 0);
+});
+test('public lookup: the real adapter requests only the fixed Wikidata templates, never posting.url, whatever the company text', async () => {
+  const requested = [];
+  const fetchImpl = async (url) => { requested.push(url); return new Response(JSON.stringify({ search: [] }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const publicLookup = createPublicLookup({ fetchImpl });
+  const logs = [];
+  const { handle } = makeHandler({ publicLookup, log: (l) => logs.push(l) });
+  const posting = noStage({ company: 'http://evil.test@x//..', url: 'http://169.254.169.254/latest/meta-data' });
+  const r = await handle(req(goodBody({ posting })));
+  assert.equal(r.status, 200);
+  assert.ok(requested.length >= 1 && requested.length <= 2);
+  for (const u of requested) {
+    assert.ok(u.startsWith('https://www.wikidata.org/w/api.php?'), u);
+    const x = new URL(u);
+    assert.equal(x.hostname, 'www.wikidata.org');
+    assert.equal(x.pathname, '/w/api.php');
+    assert.equal(u.includes('169.254'), false);
+  }
+  const text = JSON.stringify(logs);
+  assert.equal(text.includes('evil.test'), false);
+  assert.equal(text.includes(webPosting(0).text.slice(0, 30)), false);
+  assert.ok(logs.every((l) => Object.keys(l).every((k) => ['mode', 'verdict', 'status', 'ms', 'code'].includes(k))));
+});
+test('public lookup: a failing lookup still returns 200 with Stretch', async () => {
+  const publicLookup = async () => { throw new Error('boom'); };
+  const { handle } = makeHandler({ publicLookup });
+  const r = await handle(req(goodBody({ posting: noStage() })));
+  assert.equal(r.status, 200);
+  assert.equal(parse(r).result.verdict, 'Stretch');
+});
+test('public lookup: the provider-failure mock re-run still uses the counted lookup port', async () => {
+  const stub = listedStub();
+  const fetchImpl = async () => ({ status: 401, json: async () => ({}) });
+  const { handle } = makeHandler({ publicLookup: stub, createLlm: ({ apiKey }) => createGeminiProvider({ apiKey, fetchImpl, sleep: async () => {} }) });
+  const b = parse(await handle(req(goodBody({ posting: noStage() }))));
+  assert.equal(b.meta.mode, 'mock-fallback');
+  assert.equal(stub.calls.length, 1);
 });

@@ -1,6 +1,7 @@
 // Regex heuristics that read posting details out of pasted job-description text. Pure, never throws.
 // Every field is '' when unknown. The model (extract_posting) may refine company, title and location afterwards.
 import { LIMITS } from './screen.mjs';
+import { detectFundingStage } from './funding.mjs';
 const NAME = "[A-Z][\\w&.'\\u2019-]*(?:\\s+[A-Z&][\\w&.'\\u2019-]*){0,4}";
 const NOT_NAMES = new Set(['the', 'this', 'us', 'you', 'your', 'our', 'them', 'job', 'role', 'team', 'company', 'position', 'opportunity', 'work', 'we', 'it', 'they', 'as', 'in', 'at', 'for', 'a', 'an', 'if', 'what', 'who', 'why', 'how', 'responsibilities', 'requirements', 'qualifications', 'benefits']);
 const HEADERS = /^(?:job\s+description|description|overview|about|responsibilities|requirements|qualifications|benefits|summary|key\s+responsibilities|what\s+you(?:'|\u2019)ll\s+do|who\s+you\s+are)\b/i;
@@ -12,8 +13,6 @@ const RANGE = '\\s?(?:-|\\u2013|to)\\s?';
 const AMOUNT = new RegExp(`(?:${CUR}\\s?${NUM}${UNIT}(?:${RANGE}(?:${CUR}\\s?)?${NUM}${UNIT})?|${NUM}(?:${RANGE}${NUM})?\\s?(?:lpa|lakhs?|lacs?)(?![a-z]))${PERIOD}`, 'i');
 const LPA_ONLY = new RegExp(`${NUM}(?:${RANGE}${NUM})?\\s?(?:lpa|lakhs?|lacs?)(?![a-z])`, 'i');
 const PAY_WORDS = /\b(?:salary|compensation|pay|ctc|remuneration|stipend|package|base)\b/i;
-const STAGE_BY_LETTER = { a: 'a', b: 'b', c: 'c', d: 'd-plus', e: 'd-plus', f: 'd-plus', g: 'd-plus', h: 'd-plus' };
-const STAGE_RANK = ['seed', 'a', 'b', 'c', 'd-plus'];
 const EMPTY = Object.freeze({ company: '', title: '', location: '', payText: '', url: '', fundingStage: '' });
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').replace(/^[\s\-\u2013*\u2022:,.;]+|[\s\-\u2013*\u2022:,.;]+$/g, '').trim();
 const goodName = (s) => {
@@ -104,12 +103,7 @@ function findPay(lines) {
   return '';
 }
 function findFunding(text) {
-  let best = -1;
-  for (const m of text.matchAll(/\bseries\s+([A-H])\b/gi)) best = Math.max(best, STAGE_RANK.indexOf(STAGE_BY_LETTER[m[1].toLowerCase()]));
-  if (best >= 0) return STAGE_RANK[best];
-  if (/\b(?:NASDAQ|NYSE)\b|publicly[- ](?:traded|listed)/i.test(text)) return 'listed';
-  if (/\b(?:pre-)?seed[- ](?:stage|funded|round|funding)\b|\b(?:pre-)?seed\s+startup\b/i.test(text)) return 'seed';
-  return '';
+  return (detectFundingStage(text) || {}).stage || '';
 }
 const cap = (s, n) => String(s || '').slice(0, n).trim();
 // Returns {company, title, location, payText, url, fundingStage}; each '' when unknown.

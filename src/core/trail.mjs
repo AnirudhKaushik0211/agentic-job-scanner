@@ -6,7 +6,7 @@ import { FUNDING_RANK } from './criteria.mjs';
 import { sanitizeText, shortHash } from './text.mjs';
 
 const VERDICTS = ['Apply', 'Stretch', 'Skip'];
-const FSOURCE = ['config', 'input', 'model', 'none'];
+const FSOURCE = ['config', 'user', 'jd-text', 'public', 'model', 'none'];
 const STAGES = ['unknown', ...FUNDING_RANK];
 
 // kind: 'number' | 'boolean' | 'ref' | 'hex' | array of allowed enum values (null allowed when listed)
@@ -19,7 +19,8 @@ export const TRAIL_WHITELIST = {
   check_pay: { stated: 'boolean', annualInr: 'number', belowFloor: 'boolean' },
   check_funding: { source: FSOURCE, rank: [...FUNDING_RANK, null], verified: 'boolean', excluded: 'boolean' },
   classify_role: { family: FAMILIES, titlePass: 'boolean' },
-  extract_posting: { attempts: 'number', minYears: 'number', family: FAMILIES, injection: 'boolean', signals: 'number', notes: 'number' },
+  extract_posting: { attempts: 'number', minYears: 'number', family: FAMILIES, injection: 'boolean', signals: 'number', notes: 'number', recall: STAGES },
+  lookup_public: { outcome: ['found', 'not_found', 'error', 'skipped'], stage: STAGES, requests: 'number', cached: 'boolean' },
   lookup_company: { stage: STAGES, source: FSOURCE },
   score_fit: { fitPct: 'number', matched: 'number', unsupported: 'number', redflag: 'number', level: ['ok', 'stretch', 'too_senior', 'unknown'], direction: ['target', 'secondary', 'neutral', 'avoid'], thin: 'boolean' },
   build_evidence: { attempts: 'number', items: 'number', deterministic: 'boolean' },

@@ -15,6 +15,7 @@ import { loadResumeText, InputError } from '../adapters/resume-docx.mjs';
 import { readSeenLines } from '../adapters/logs.mjs';
 import { createJdWriter } from '../adapters/jd-writer.mjs';
 import { createRunStore } from '../adapters/run-store.mjs';
+import { createPublicLookup } from '../adapters/public-lookup.mjs';
 import { loadFilePostings, SourceError } from '../adapters/file-source.mjs';
 import { loadScanPostings, loadScanModules, makeRefetch, ScanUnavailable } from '../adapters/scan-source.mjs';
 import { slugify } from '../core/text.mjs';
@@ -112,7 +113,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       model = p.model || DEFAULT_MODEL;
       llm = createGeminiProvider({ apiKey: key, model, fetchImpl: io.fetchImpl, sleep: io.sleep });
       mode = 'live';
-      err('live mode: posting and resume text are sent to generativelanguage.googleapis.com');
+      err('live mode: posting and resume text are sent to generativelanguage.googleapis.com; the detected company name is sent to www.wikidata.org');
     }
 
     // ---- source
@@ -158,7 +159,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     const jdWriter = createJdWriter({ root: outDir });
     const envObj = createEnv({
       criteria, resumeText, seenLines: seen.lines, companies,
-      ports: { llm, mock, scoreFit, lib, clock, jdWriter, refetch },
+      ports: { llm, mock, scoreFit, lib, clock, jdWriter, refetch, ...(mode === 'live' ? { publicLookup: createPublicLookup({ fetchImpl: io.fetchImpl }) } : {}) },
       caps: CAPS.cli, allowLookup: mode === 'live', mode, model, tailor: args.tailor,
     });
 

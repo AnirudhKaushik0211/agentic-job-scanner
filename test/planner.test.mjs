@@ -210,3 +210,98 @@ test('mock mode and scripted equivalents agree on every sample verdict', async (
   }
   assert.ok(mock);
 });
+
+test('inline funding_stage_recall: unverified, Stretch, one extract call, no lookup_company', async () => {
+  for (const confidence of ['low', 'medium', 'high']) {
+    const llm = scripted({ extract_posting: extraction({ funding_stage_recall: { stage: 'listed', confidence, basis: 'x' } }), lookup_company_recall: { stage: 'unknown' }, build_evidence: evidence() });
+    const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm, allowLookup: true }) });
+    assert.equal(r.verdict, 'Stretch', confidence);
+    assert.equal(r.facts.funding.source, 'model');
+    assert.equal(r.facts.funding.verified, false);
+    assert.equal(r.facts.funding.confidence, confidence);
+    assert.ok(!tools(r).includes('lookup_company'));
+    assert.equal(llm.calls.filter((c) => c.task === 'extract_posting').length, 1);
+    assert.ok(r.reasons.includes('funding unknown or unverified'));
+  }
+});
+test('inline funding_stage_recall: a seed recall never Skips', async () => {
+  const llm = scripted({ extract_posting: extraction({ funding_stage_recall: { stage: 'seed', confidence: 'high', basis: 'x' } }), build_evidence: evidence() });
+  const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm, allowLookup: true }) });
+  assert.equal(r.verdict, 'Stretch');
+  assert.equal(r.rule, '9');
+});
+test('inline funding_stage_recall: an invalid stage fails validation and degrades as before', async () => {
+  const llm = scripted({ extract_posting: extraction({ funding_stage_recall: { stage: 'huge', confidence: 'high', basis: 'x' } }), build_evidence: evidence() });
+  const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm, allowLookup: true }) });
+  assert.equal(r.degraded, true);
+  assert.notEqual(r.facts.funding.source, 'model');
+  assert.ok(llm.calls.filter((c) => c.task === 'extract_posting').length >= 1);
+});
+test('inline funding_stage_recall: the trail holds the recall as an enum only', async () => {
+  const llm = scripted({ extract_posting: extraction({ funding_stage_recall: { stage: 'c', confidence: 'low', basis: 'a long sentence that must never reach the trail output' } }), build_evidence: evidence() });
+  const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm }) });
+  const step = r.trail.steps.find((s) => s.tool === 'extract_posting');
+  assert.equal(step.output.recall, 'c');
+  assert.equal(JSON.stringify(r.trail).includes('must never reach'), false);
+});
+const pub = (over = {}) => async () => ({ outcome: 'found', stage: 'listed', requests: 2, cached: false, ...over });
+test('lookup_public: a listed answer verifies funding and gives Apply with source public', async () => {
+  const llm = scripted({ extract_posting: extraction(), build_evidence: evidence() });
+  const calls = [];
+  const publicLookup = async (company, opts) => { calls.push([company, Boolean(opts)]); return { outcome: 'found', stage: 'listed', requests: 2, cached: false }; };
+  const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm, ports: { publicLookup } }) });
+  assert.equal(r.verdict, 'Apply');
+  assert.equal(r.facts.funding.source, 'public');
+  assert.equal(r.facts.funding.verified, true);
+  assert.deepEqual(calls, [['Northwind Labs', true]]);
+  const steps = r.trail.steps.filter((s) => s.tool === 'lookup_public');
+  assert.equal(steps.length, 1);
+  assert.deepEqual(Object.keys(steps[0].output).sort(), ['cached', 'outcome', 'requests', 'stage']);
+  assert.deepEqual(steps[0].output, { outcome: 'found', stage: 'listed', requests: 2, cached: false });
+  assert.ok(tools(r).indexOf('lookup_public') > tools(r).indexOf('extract_posting'));
+});
+test('lookup_public: error, not_found and a throwing port end in Stretch and the run completes', async () => {
+  for (const publicLookup of [pub({ outcome: 'error', stage: null }), pub({ outcome: 'not_found', stage: null, requests: 1 }), async () => { throw new Error('boom'); }, async () => 42]) {
+    const llm = scripted({ extract_posting: extraction(), build_evidence: evidence() });
+    const r = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm, ports: { publicLookup } }) });
+    assert.equal(r.verdict, 'Stretch');
+    assert.equal(r.facts.funding.source, 'none');
+    assert.equal(r.trail.steps.at(-1).tool, 'finish');
+    assert.equal(tools(r).filter((t) => t === 'lookup_public').length, 1);
+  }
+});
+test('lookup_public: skipped when JD text or the user gives a stage, with no port, with a config entry, and on a hard Skip', async () => {
+  const mk = () => scripted({ extract_posting: extraction(), build_evidence: evidence() });
+  let called = 0;
+  const publicLookup = async () => { called++; return { outcome: 'found', stage: 'listed', requests: 2, cached: false }; };
+  const jd = posting({ fundingStage: undefined, text: posting().text + '\nNorthwind Labs is a Series C funded company.' });
+  const a = await runPosting({ posting: jd, env: makeEnv({ llm: mk(), ports: { publicLookup } }) });
+  assert.equal(a.facts.funding.source, 'jd-text');
+  const b = await runPosting({ posting: posting(), env: makeEnv({ llm: mk(), ports: { publicLookup } }) });
+  assert.equal(b.facts.funding.source, 'user');
+  const c = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm: mk() }) });
+  assert.ok(!tools(c).includes('lookup_public'));
+  const d = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm: mk(), ports: { publicLookup }, companies: [{ name: 'Northwind Labs', fundingClass: 'listed', fundingPass: true }] }) });
+  assert.ok(!tools(d).includes('lookup_public'));
+  const e = await runPosting({ posting: posting({ title: 'Senior Product Manager', fundingStage: undefined }), env: makeEnv({ llm: mk(), ports: { publicLookup } }) });
+  assert.equal(e.verdict, 'Skip');
+  assert.equal(called, 0);
+  for (const r of [a, b, c, d, e]) assert.ok(!tools(r).includes('lookup_public'));
+});
+test('lookup_public: model recall listed with public null stays model and Stretch; model c with public listed becomes public and Apply', async () => {
+  const recall = (stage) => scripted({ extract_posting: extraction({ funding_stage_recall: { stage, confidence: 'high', basis: 'x' } }), build_evidence: evidence() });
+  const a = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm: recall('listed'), ports: { publicLookup: pub({ outcome: 'not_found', stage: null }) } }) });
+  assert.equal(a.facts.funding.source, 'model');
+  assert.equal(a.verdict, 'Stretch');
+  const b = await runPosting({ posting: posting({ fundingStage: undefined }), env: makeEnv({ llm: recall('c'), ports: { publicLookup: pub() } }) });
+  assert.equal(b.facts.funding.source, 'public');
+  assert.equal(b.verdict, 'Apply');
+});
+test('the step count stays within 16 planner steps with lookup_public in the worst realistic path', async () => {
+  const kube = posting({ text: posting().text.replace('- Use SQL and Python for data analysis.', '- Use SQL and Python.\n- Required: Kubernetes.') });
+  const llm = scripted({ extract_posting: extraction(), lookup_company_recall: { stage: 'a' }, build_evidence: evidence({ rationale: 'Kubernetes expert' }) });
+  const r = await runPosting({ posting: { ...kube, fundingStage: undefined }, env: makeEnv({ llm, allowLookup: true, ports: { refetch: async () => kube.text, publicLookup: pub({ outcome: 'error', stage: null }) } }) });
+  const planned = r.trail.steps.filter((s) => !['check_duplicates', 'check_conflict', 'check_level', 'check_pay', 'check_funding', 'classify_role'].includes(s.tool)).length + 1;
+  assert.ok(planned <= 16, `planned ${planned}`);
+  assert.ok(r.trail.decisions.every((d) => !/step budget/.test(d.text)));
+});

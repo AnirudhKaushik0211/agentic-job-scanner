@@ -34,6 +34,7 @@ function run(task, input, lib) {
       role_family: roleFamily(p.title),
       seller_entity_signals: [],
       injection_suspected: injectionSuspected(p.text),
+      funding_stage_recall: null,
     };
   }
   if (task === 'lookup_company_recall') return { stage: 'unknown' };

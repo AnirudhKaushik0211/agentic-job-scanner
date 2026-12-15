@@ -4,6 +4,7 @@ import { parseFactsRegex, PREFILTER } from './tools/det.mjs';
 import { fetchPosting, writeJd, finish } from './tools/io.mjs';
 import { scoreFit, decideTool, verifyTool, decisionInput } from './tools/judge.mjs';
 import { extractPosting, lookupCompany, buildEvidence, tailorResume, TASK_CAPS } from './tools/llm.mjs';
+import { lookupPublic } from './tools/public.mjs';
 import { LlmError } from './llm/provider.mjs';
 import { next, MAX_STEPS } from './planner.mjs';
 import { decide } from './policy.mjs';
@@ -12,7 +13,7 @@ import { sanitizeText, randomHex } from './text.mjs';
 import { renderJdMd } from './render.mjs';
 
 // Referenced so bundlers and readers see that these modules register the tools used by name below.
-export const REGISTERED = [fetchPosting, parseFactsRegex, ...PREFILTER, extractPosting, lookupCompany, scoreFit, buildEvidence, decideTool, verifyTool, tailorResume, writeJd, finish];
+export const REGISTERED = [fetchPosting, parseFactsRegex, ...PREFILTER, extractPosting, lookupPublic, lookupCompany, scoreFit, buildEvidence, decideTool, verifyTool, tailorResume, writeJd, finish];
 
 // tailor: one extra model call beyond total, used only by tailor_resume (worst case total + 1).
 export const CAPS = Object.freeze({ cli: { total: 5, tailor: 1 }, web: { total: 4, tailor: 1 } });
@@ -102,6 +103,7 @@ export async function runPosting({ posting, env, maxSteps = MAX_STEPS }) {
     }
     await callTool(act.tool, act.why);
     if (act.tool === 'extract_posting') state.extractDone = true;
+    if (act.tool === 'lookup_public') state.publicDone = true;
     if (act.tool === 'lookup_company') state.lookupDone = true;
     if (act.tool === 'score_fit') state.scored = true;
     if (act.tool === 'tailor_resume') state.tailored = true;

@@ -1,5 +1,6 @@
 // Pure request handler for POST /api/screen (design section 11). All I/O arrives through injected dependencies,
-// so tests and the dev server run it without Vercel. It never logs request content (I6) and never fetches URLs.
+// so tests and the dev server run it without Vercel. It never logs request content (I6). It never fetches posting.url;
+// the only outbound lookup is the fixed Wikidata templates behind the injected publicLookup port, used in live mode only.
 import { LIMITS, validateScreenInput, screenPosting } from '../src/core/screen.mjs';
 import { LlmError } from '../src/core/llm/provider.mjs';
 const LOG_FIELDS = ['mode', 'verdict', 'status', 'ms', 'code'];
@@ -40,7 +41,7 @@ export async function readBodyLimited(body, max) {
   for (const c of chunks) { all.set(c, off); off += c.length; }
   return { text: new TextDecoder().decode(all) };
 }
-// deps: {env, createLlm({apiKey, model}), limiter|null, clock, scoreFit, lib, mock, rand?, log?, maxDurationSec?}
+// deps: {env, createLlm({apiKey, model}), limiter|null, clock, scoreFit, lib, mock, rand?, log?, maxDurationSec?, publicLookup?}
 // env: plain record with ALLOWED_ORIGINS, GEMINI_API_KEY, RL_SALT, GEMINI_MODEL (all optional).
 // request: {method, headers (lower-case keys), body (string | async iterable of bytes)}
 export function createHandler(deps) {
@@ -95,7 +96,8 @@ export function createHandler(deps) {
         remainingToday = 0;
       }
     }
-    const baseDeps = { scoreFit, lib, mock, clock, rand };
+    // The public lookup runs only for a request the limiter already counted (live mode), also in the provider-failure re-run.
+    const baseDeps = { scoreFit, lib, mock, clock, rand, ...(useLive && typeof deps.publicLookup === 'function' ? { publicLookup: deps.publicLookup } : {}) };
     let out = null;
     let mode = 'mock-fallback';
     if (useLive) {

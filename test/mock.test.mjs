@@ -22,6 +22,7 @@ test('extract_posting follows the mock spec table', async () => {
   assert.equal(j.role_family, 'product');
   assert.deepEqual(j.seller_entity_signals, []);
   assert.equal(j.injection_suspected, true);
+  assert.equal(j.funding_stage_recall, null);
 });
 
 test('extract_posting: no years, associate titles and clean text', async () => {

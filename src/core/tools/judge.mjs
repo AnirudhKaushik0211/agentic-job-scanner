@@ -22,7 +22,7 @@ export function decisionInput(env, state) {
 export function noLlmDecision(env, state) {
   const facts0 = mergeFacts(state.rx, null, state.posting, env.criteria);
   const conflict0 = matchConflict({ criteria: env.criteria, company: state.posting.company, aliases: (state.entry && state.entry.aliases) || [], text: state.posting.text, signals: [], extra: state.posting.extraConflict || null });
-  const funding0 = resolveFunding({ entry: state.entry, posting: state.posting, recall: null });
+  const funding0 = resolveFunding({ entry: state.entry, posting: state.posting, recall: null, jdStage: state.jdStage, publicStage: state.publicStage });
   return decide({ ...decisionInput(env, state), facts: facts0, conflict: conflict0, funding: funding0, degraded: false });
 }
 

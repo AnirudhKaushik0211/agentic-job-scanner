@@ -65,11 +65,14 @@ export const extractPosting = defineTool({
     if (p.autoCompany && res.value.company) p.company = res.value.company;
     if (p.autoTitle && res.value.title) p.title = res.value.title;
     state.facts = mergeFacts(state.rx, res.value, p, env.criteria);
+    const fr = res.value.funding_stage_recall;
+    state.recall = fr && fr.stage !== 'unknown' ? fr : state.recall;
+    state.funding = resolveFunding({ entry: state.entry, posting: p, recall: state.recall || null, jdStage: state.jdStage, publicStage: state.publicStage });
     const info = { company: p.company, aliases: (state.entry && state.entry.aliases) || [] };
     state.conflict = matchConflict({ criteria: env.criteria, company: info.company, aliases: info.aliases, text: p.text, signals: state.facts.signals, extra: p.extraConflict || null });
     return {
       ok: true,
-      output: { attempts: res.attempts, minYears: state.facts.years, family: state.facts.family, injection: state.facts.injection, signals: state.facts.signals.length, notes: state.facts.notes.length },
+      output: { attempts: res.attempts, minYears: state.facts.years, family: state.facts.family, injection: state.facts.injection, signals: state.facts.signals.length, notes: state.facts.notes.length, ...(state.recall ? { recall: state.recall.stage } : {}) },
       llm: { task: 'extract_posting', attempts: res.attempts, promptHash: res.promptHash, usage: res.usage },
     };
   },

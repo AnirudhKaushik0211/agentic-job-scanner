@@ -198,7 +198,10 @@ test('live mode against a stub fetch completes and never prints or stores the ke
   try {
     liveConfig(d);
     const headers = [];
+    const urls = [];
     const fetchImpl = async (url, init) => {
+      urls.push(url);
+      if (new URL(url).hostname === 'www.wikidata.org') return { status: 404, headers: { get: () => '' }, text: async () => '' };
       headers.push(init.headers['x-goog-api-key']);
       const body = JSON.parse(init.body);
       const sys = body.systemInstruction.parts[0].text;
@@ -212,7 +215,44 @@ test('live mode against a stub fetch completes and never prints or stores the ke
     assert.equal((r.out + r.err).includes(SENTINEL), false);
     for (const f of walk(d)) assert.equal(readFileSync(f, 'utf8').includes(SENTINEL), false, f);
     assert.match(r.err, /generativelanguage\.googleapis\.com/);
+    assert.match(r.err, /www\.wikidata\.org/);
     assert.match(readFileSync(join(d, 'runs', '2026-01-15', 'REPORT.md'), 'utf8'), /Mode: live/);
+    assert.ok(urls.every((u) => ['generativelanguage.googleapis.com', 'www.wikidata.org'].includes(new URL(u).hostname)), urls.join(' '));
+  } finally { rm(d); }
+});
+test('live mode: a posting with no stage reaches Wikidata (fixed template only); a 404 leaves the run completing as Stretch', async () => {
+  const d = tmp();
+  try {
+    liveConfig(d);
+    const { fundingStage, ...p } = samplePostings[0];
+    const file = join(d, 'one.json');
+    writeFileSync(file, JSON.stringify([p]));
+    const urls = [];
+    const fetchImpl = async (url, init) => {
+      urls.push(url);
+      if (new URL(url).hostname === 'www.wikidata.org') return { status: 404, headers: { get: () => '' }, text: async () => '' };
+      const sys = JSON.parse(init.body).systemInstruction.parts[0].text;
+      if (/extract structured facts/.test(sys)) return geminiOk({ company: 'x', title: 'y', min_years_experience: null, years_quote: '', min_pm_years: null, requires_pm_title: false, pay: null, role_family: 'product', seller_entity_signals: [], injection_suspected: false, funding_stage_recall: null });
+      if (/recall the latest known funding/.test(sys)) return geminiOk({ stage: 'unknown' });
+      return geminiOk({ evidence: [{ claim: 'SQL', resume_quote: 'Python and SQL', jd_quote: '' }], rationale: 'Resume mentions SQL' });
+    };
+    const r = await run(['--source', 'file', '--input', file], d, { env: { GEMINI_API_KEY: SENTINEL }, fetchImpl, sleep: async () => {} });
+    assert.equal(r.code, 0, r.err);
+    const wiki = urls.filter((u) => new URL(u).hostname === 'www.wikidata.org');
+    assert.ok(wiki.length >= 1 && wiki.length <= 2);
+    for (const u of wiki) { const x = new URL(u); assert.equal(x.pathname, '/w/api.php'); assert.equal(x.protocol, 'https:'); }
+    assert.ok(urls.every((u) => ['generativelanguage.googleapis.com', 'www.wikidata.org'].includes(new URL(u).hostname)));
+    assert.match(r.out, /Stretch/);
+  } finally { rm(d); }
+});
+test('dry-run never calls out: no Wikidata port, no fetch', async () => {
+  const d = tmp();
+  try {
+    const urls = [];
+    const r = await run(['--dry-run', '--source', 'file', '--input', SAMPLES, '--out', './out/tasks'], d, { fetchImpl: async (u) => { urls.push(u); throw new Error('no network in dry-run'); } });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(urls.length, 0);
+    assert.equal(/wikidata/.test(r.err), false);
   } finally { rm(d); }
 });
 

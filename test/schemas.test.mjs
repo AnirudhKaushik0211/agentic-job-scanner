@@ -56,3 +56,16 @@ test('generateValidated: BAD_JSON counts as a validation failure and fatal error
   const fatal = { async generate() { throw new LlmError('AUTH', 'x', { fatal: true }); } };
   await assert.rejects(generateValidated(fatal, { task: 'extract_posting', input: {}, repair: true }), (e) => e.fatal === true);
 });
+
+test('extraction: funding_stage_recall is null, absent, or a validated object', () => {
+  assert.equal(validateExtraction(good).value.funding_stage_recall, null);
+  assert.equal(validateExtraction({ ...good, funding_stage_recall: null }).value.funding_stage_recall, null);
+  const ok = validateExtraction({ ...good, funding_stage_recall: { stage: 'listed', confidence: 'high', basis: 'x'.repeat(300) } });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value.funding_stage_recall.stage, 'listed');
+  assert.equal(ok.value.funding_stage_recall.basis.length, 120);
+  assert.equal(validateExtraction({ ...good, funding_stage_recall: { stage: 'unknown', confidence: 'low' } }).ok, true);
+  for (const bad of [{ stage: 'huge', confidence: 'low', basis: '' }, { stage: 'a', confidence: 'certain', basis: '' }, { stage: 'a', confidence: 'low', basis: '', extra: 1 }, 'a', []]) {
+    assert.equal(validateExtraction({ ...good, funding_stage_recall: bad }).ok, false, JSON.stringify(bad));
+  }
+});

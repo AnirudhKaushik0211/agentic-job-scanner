@@ -94,8 +94,10 @@ export function matchConflict({ criteria, company, aliases = [], text, signals =
 const CLASS_RANK = { fail: 'none', late: 'd-plus', acquired: 'established', listed: 'listed', established: 'established' };
 const frank = (r) => FUNDING_RANK.indexOf(r);
 
-// entry: companies.json entry or null; posting.fundingStage optional; recall: validated {stage} or null.
-export function resolveFunding({ entry, posting, recall }) {
+// Precedence: config > user (posting.fundingStage) > jd-text > public > model > none.
+// entry: companies.json entry or null; jdStage: {stage, phrase} from the JD text; publicStage: 'listed'|'established'|null;
+// recall: validated {stage, confidence, basis} or null (unverified, never raises or Skips a verdict).
+export function resolveFunding({ entry, posting, recall, jdStage = null, publicStage = null }) {
   if (entry) {
     if (entry.fundingClass === 'excluded') return { source: 'config', rank: null, passFalse: false, excluded: true, verified: true };
     const rank = CLASS_RANK[entry.fundingClass] || null;
@@ -103,8 +105,10 @@ export function resolveFunding({ entry, posting, recall }) {
     const verified = rank !== null || entry.fundingPass === true || passFalse;
     return { source: 'config', rank, passFalse, excluded: false, verified };
   }
-  if (posting.fundingStage && frank(posting.fundingStage) > 0) return { source: 'input', rank: posting.fundingStage, passFalse: false, excluded: false, verified: true };
-  if (recall && recall.stage !== 'unknown' && frank(recall.stage) > 0) return { source: 'model', rank: recall.stage, passFalse: false, excluded: false, verified: false };
+  if (posting.fundingStage && frank(posting.fundingStage) > 0) return { source: 'user', rank: posting.fundingStage, passFalse: false, excluded: false, verified: true };
+  if (jdStage && jdStage.stage && frank(jdStage.stage) > 0) return { source: 'jd-text', rank: jdStage.stage, passFalse: false, excluded: false, verified: true, phrase: jdStage.phrase || '' };
+  if (publicStage && frank(publicStage) > 0) return { source: 'public', rank: publicStage, passFalse: false, excluded: false, verified: true };
+  if (recall && recall.stage !== 'unknown' && frank(recall.stage) > 0) return { source: 'model', rank: recall.stage, passFalse: false, excluded: false, verified: false, confidence: recall.confidence || null, basis: recall.basis || '' };
   return { source: 'none', rank: null, passFalse: false, excluded: false, verified: false };
 }
 

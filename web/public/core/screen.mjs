@@ -57,7 +57,18 @@ export function validateScreenInput(body) {
   if (fields.length) return { ok: false, fields: [...new Set(fields)] };
   return { ok: true, value: { posting, resume, criteria: crit.value, seen, criteriaWarnings: crit.warnings } };
 }
-// ports: {llm, mock, scoreFit, lib, clock, rand?}. mode: 'live' | 'mock'.
+const PUBLIC_BASIS = { listed: 'Wikidata: listed on a stock exchange', established: 'Wikidata: large employee count' };
+// What the page shows for funding: the stage, where it came from and a short basis. The basis never reaches the trail.
+function fundingView(f) {
+  const shown = f && ['user', 'jd-text', 'public', 'model'].includes(f.source) && f.rank ? f : null;
+  if (!shown) return { stage: '', source: 'unknown', basis: '' };
+  let basis = '';
+  if (shown.source === 'jd-text') basis = shown.phrase || '';
+  else if (shown.source === 'public') basis = PUBLIC_BASIS[shown.rank] || '';
+  else if (shown.source === 'model') basis = `${shown.confidence || 'unknown'} confidence: ${shown.basis || ''}`.slice(0, 120);
+  return { stage: shown.rank, source: shown.source, basis };
+}
+// ports: {llm, mock, scoreFit, lib, clock, rand?, publicLookup?}. mode: 'live' | 'mock'.
 // Returns {result (wire shape, no posting text), trail, llmDisabled}.
 export async function screenPosting({ posting, resume, criteria, seen = [], ports: givenPorts, mode = 'mock', model = 'mock', deadlineMs = null, signal }) {
   const ports = { ...givenPorts };
@@ -67,7 +78,8 @@ export async function screenPosting({ posting, resume, criteria, seen = [], port
   const det = detectPosting(posting.text);
   const firstLine = String(posting.text || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
   const merged = { ...posting };
-  for (const k of ['url', 'location', 'payText', 'fundingStage']) if (!merged[k] && det[k]) merged[k] = det[k];
+  // fundingStage is not copied: only the visitor's own value reaches the run (source 'user'); detected stages come from the core tools.
+  for (const k of ['url', 'location', 'payText']) if (!merged[k] && det[k]) merged[k] = det[k];
   merged.autoCompany = !posting.company;
   merged.autoTitle = !posting.title;
   merged.company = posting.company || det.company || 'Unknown company';
@@ -75,7 +87,8 @@ export async function screenPosting({ posting, resume, criteria, seen = [], port
   const r = await runPosting({ posting: merged, env });
   const dm = r.detectedModel || {};
   const pick = (k) => posting[k] || dm[k] || det[k] || '';
-  const detected = { company: pick('company'), title: pick('title'), location: pick('location'), payText: posting.payText || det.payText, url: posting.url || det.url, fundingStage: posting.fundingStage || det.fundingStage };
+  const fund = fundingView(r.facts && r.facts.funding);
+  const detected = { company: pick('company'), title: pick('title'), location: pick('location'), payText: posting.payText || det.payText, url: posting.url || det.url, fundingStage: fund.stage, fundingSource: fund.source, fundingBasis: fund.basis };
   return {
     result: {
       verdict: r.verdict, rule: r.rule, reasons: r.reasons, fitPct: r.fitPct, evidence: r.evidence, rationale: r.rationale,

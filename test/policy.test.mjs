@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { decide, regexFacts, mergeFacts, matchConflict, resolveFunding, isHardSkip } from '../src/core/policy.mjs';
 import { FUNDING_STAGES, FUNDING_RANK } from '../src/core/criteria.mjs';
 import { criteriaWith } from './helpers/env.mjs';
+import { noLlmDecision } from '../src/core/tools/judge.mjs';
 
 const JD = 'About the role\nWe build marketplace tools.\n\nResponsibilities\n- Own the roadmap.\n\nRequirements\n- 2+ years of experience in analytics.\n- Pay: INR 20 LPA.\n';
 const P = { company: 'Northwind Labs', title: 'Associate Product Manager', text: JD, id: 'NW-1', fundingStage: 'c' };
 const FIT = (over = {}) => ({ fitPct: 70, keywords: [{ id: 'sql', canonical: 'SQL', section: 'required', status: 'matched' }], ...over });
 
-function input({ criteria = criteriaWith(), posting = P, model = null, entry = null, recall = null, dedupe = { status: 'new', line: null }, conflict = null, fit = FIT(), ...rest } = {}) {
+function input({ criteria = criteriaWith(), posting = P, model = null, entry = null, recall = null, jdStage = null, publicStage = null, dedupe = { status: 'new', line: null }, conflict = null, fit = FIT(), ...rest } = {}) {
   const facts = mergeFacts(regexFacts(posting, criteria), model, posting, criteria);
-  return { criteria, facts, dedupe, conflict, funding: resolveFunding({ entry, posting, recall }), fit, lowConfidence: false, degraded: false, ...rest };
+  return { criteria, facts, dedupe, conflict, funding: resolveFunding({ entry, posting, recall, jdStage, publicStage }), fit, lowConfidence: false, degraded: false, ...rest };
 }
 const ex = (over = {}) => ({ company: 'Northwind Labs', title: 'Associate Product Manager', min_years_experience: null, years_quote: '', min_pm_years: null, requires_pm_title: false, pay: null, role_family: 'product', seller_entity_signals: [], injection_suspected: false, ...over });
 
@@ -200,4 +201,61 @@ test('isHardSkip covers rules 0-7 only', () => {
 
 test('forced Skip reasons (fit failure, unavailable text) win over everything', () => {
   assert.equal(decide({ ...input(), forcedSkip: 'fit scoring failed' }).reasons[0], 'fit scoring failed');
+});
+test('funding sources: verified sources satisfy the gate, model recall never Applies or Skips', () => {
+  const p = { ...P, fundingStage: undefined };
+  const crit = criteriaWith({ minFundingStage: 'c' });
+  const run = (extra) => decide(input({ posting: p, criteria: crit, ...extra }));
+  const capText = 'funding unknown or unverified';
+  const user = decide(input({ posting: { ...P, fundingStage: 'c' }, criteria: crit }));
+  assert.equal(user.verdict, 'Apply');
+  assert.equal(run({ jdStage: { stage: 'c', phrase: 'Series C' } }).verdict, 'Apply');
+  assert.equal(run({ publicStage: 'listed' }).verdict, 'Apply');
+  assert.equal(run({ publicStage: 'established' }).verdict, 'Apply');
+  for (const confidence of ['low', 'medium', 'high']) {
+    for (const stage of ['listed', 'c', 'established']) {
+      const d = run({ recall: { stage, confidence, basis: 'x' } });
+      assert.equal(d.verdict, 'Stretch', stage + '/' + confidence);
+      assert.ok(d.caps.includes(capText));
+    }
+    const seed = run({ recall: { stage: 'seed', confidence, basis: 'x' } });
+    assert.equal(seed.verdict, 'Stretch');
+    assert.equal(seed.rule, '9');
+  }
+  const unknown = run({ recall: { stage: 'unknown', confidence: 'low', basis: '' } });
+  assert.equal(unknown.verdict, 'Stretch');
+  assert.ok(unknown.caps.includes(capText));
+  const seedJd = run({ jdStage: { stage: 'seed', phrase: 'seed stage' } });
+  assert.equal(seedJd.verdict, 'Skip');
+  assert.equal(seedJd.rule, '6');
+});
+test('funding sources: labels, verified flags and precedence', () => {
+  const none = { fundingStage: undefined };
+  const jd = { stage: 'b', phrase: 'Series B' };
+  const rec = { stage: 'c', confidence: 'high', basis: 'x' };
+  assert.deepEqual(['user', true, 'c'], ((f) => [f.source, f.verified, f.rank])(resolveFunding({ entry: null, posting: { fundingStage: 'c' }, recall: rec, jdStage: jd, publicStage: 'listed' })));
+  assert.deepEqual(['jd-text', true, 'b'], ((f) => [f.source, f.verified, f.rank])(resolveFunding({ entry: null, posting: none, recall: rec, jdStage: jd, publicStage: 'listed' })));
+  const jdF = resolveFunding({ entry: null, posting: none, recall: rec, jdStage: jd, publicStage: 'listed' });
+  assert.equal(jdF.phrase, 'Series B');
+  assert.deepEqual(['public', true, 'listed'], ((f) => [f.source, f.verified, f.rank])(resolveFunding({ entry: null, posting: none, recall: rec, publicStage: 'listed' })));
+  const m = resolveFunding({ entry: null, posting: none, recall: rec });
+  assert.deepEqual([m.source, m.verified, m.rank, m.confidence, m.basis], ['model', false, 'c', 'high', 'x']);
+  assert.equal(resolveFunding({ entry: null, posting: none }).source, 'none');
+  assert.equal(resolveFunding({ entry: null, posting: none, jdStage: { stage: null, phrase: 'bootstrapped' } }).source, 'none');
+  const cfg = resolveFunding({ entry: { fundingClass: 'listed', fundingPass: true }, posting: { fundingStage: 'seed' }, jdStage: jd, publicStage: 'established' });
+  assert.equal(cfg.source, 'config');
+});
+test('noLlmDecision keeps jd-text and public funding and drops model recall', () => {
+  const criteria = criteriaWith({ minFundingStage: 'c' });
+  const posting = { ...P, fundingStage: undefined };
+  const rx = regexFacts(posting, criteria);
+  const mk = (extra) => {
+    const state = { posting, rx, entry: null, dedupe: { status: 'new', line: null }, conflict: null, fit: FIT(), lowConfidence: false, degraded: false, ...extra };
+    state.facts = mergeFacts(rx, null, posting, criteria);
+    state.funding = resolveFunding({ entry: null, posting, recall: state.recall || null, jdStage: state.jdStage, publicStage: state.publicStage });
+    return noLlmDecision({ criteria }, state);
+  };
+  assert.equal(mk({ jdStage: { stage: 'c', phrase: 'Series C' } }).verdict, 'Apply');
+  assert.equal(mk({ publicStage: 'listed' }).verdict, 'Apply');
+  assert.equal(mk({ recall: { stage: 'listed', confidence: 'high', basis: 'x' } }).verdict, 'Stretch');
 });
